@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
@@ -107,10 +108,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 7),
               const Text(
                 'This helps us set the right starting pace.',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: AppColors.slate500,
-                ),
+                style: TextStyle(fontSize: 13.5, color: AppColors.slate500),
               ),
               const SizedBox(height: 26),
               const _FieldLabel('Fitness level'),
@@ -200,10 +198,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   SizedBox(width: 5),
                   Text(
                     'Consult a doctor if you have health conditions.',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: AppColors.slate400,
-                    ),
+                    style: TextStyle(fontSize: 11, color: AppColors.slate400),
                   ),
                 ],
               ),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
@@ -88,10 +89,7 @@ class _ChooseGoalScreenState extends State<ChooseGoalScreen> {
               const SizedBox(height: 7),
               const Text(
                 'You can change this anytime as your goals evolve.',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: AppColors.slate500,
-                ),
+                style: TextStyle(fontSize: 13.5, color: AppColors.slate500),
               ),
               const SizedBox(height: 24),
               ...TrainingGoal.values.map((goal) {

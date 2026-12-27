@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/stride_widgets.dart';
@@ -95,7 +96,9 @@ class _CountdownScreenState extends State<CountdownScreen> {
                         fontSize: _count > 0 ? 150 : 112,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -6,
-                        color: _count > 0 ? Colors.white : AppColors.primaryLight,
+                        color: _count > 0
+                            ? Colors.white
+                            : AppColors.primaryLight,
                         height: 1.0,
                       ),
                     ),

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../theme/app_theme.dart';
+import 'gps_sample.dart';
 
 enum TrainingGoal {
   stamina('Stamina', 'Build the ability to keep moving longer', AppColors.blue),
@@ -142,28 +144,34 @@ class UserProfile {
   }
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'fitnessLevel': fitnessLevel.label,
-        'preferredActivity': preferredActivity.label,
-        'ageRange': ageRange,
-        'weightKg': weightKg,
-        'heightCm': heightCm,
-        'goal': goal.label,
-      };
+    'name': name,
+    'fitnessLevel': fitnessLevel.label,
+    'preferredActivity': preferredActivity.label,
+    'ageRange': ageRange,
+    'weightKg': weightKg,
+    'heightCm': heightCm,
+    'goal': goal.label,
+  };
 }
 
 class SplitRecord {
   const SplitRecord({
     required this.label,
-    required this.paceSecPerKm,
+    this.paceSecPerKm,
     required this.relativeSpeed,
     this.isFastest = false,
+    this.distanceMeters = 1000,
+    this.durationSeconds,
+    this.isComplete = true,
   });
 
   final String label;
-  final int paceSecPerKm;
+  final int? paceSecPerKm;
   final double relativeSpeed;
   final bool isFastest;
+  final double distanceMeters;
+  final int? durationSeconds;
+  final bool isComplete;
 }
 
 class WorkoutSession {
@@ -176,14 +184,26 @@ class WorkoutSession {
     required this.activity,
     required this.distanceKm,
     required this.durationSeconds,
-    required this.avgPaceSecPerKm,
-    required this.steps,
-    required this.cadenceSpm,
-    required this.calories,
+    this.avgPaceSecPerKm,
+    this.steps = 0,
+    this.cadenceSpm = 0,
+    this.calories = 0,
     required this.splits,
-    this.feel = SessionFeel.justRight,
+    this.feel,
     this.routeVariant = 0,
     this.routeName = 'Riverside Loop',
+    this.activeDurationSeconds,
+    this.totalElapsedSeconds,
+    this.routeSegments = const [],
+    this.trackingQuality = 'unknown',
+    this.isDemo = false,
+    this.feedbackSubmitted = false,
+    this.targetType,
+    this.targetValue,
+    this.completionRatio,
+    this.trainingGoal,
+    this.estimatedCalories = false,
+    this.plannedFastPaceSecPerKm,
   });
 
   final String id;
@@ -194,16 +214,28 @@ class WorkoutSession {
   final ActivityType activity;
   final double distanceKm;
   final int durationSeconds;
-  final int avgPaceSecPerKm;
+  final int? avgPaceSecPerKm;
   final int steps;
   final int cadenceSpm;
   final int calories;
   final List<SplitRecord> splits;
-  final SessionFeel feel;
+  final SessionFeel? feel;
   final int routeVariant;
   final String routeName;
+  final int? activeDurationSeconds;
+  final int? totalElapsedSeconds;
+  final List<List<GpsSample>> routeSegments;
+  final String trackingQuality;
+  final bool isDemo;
+  final bool feedbackSubmitted;
+  final TargetType? targetType;
+  final double? targetValue;
+  final double? completionRatio;
+  final TrainingGoal? trainingGoal;
+  final bool estimatedCalories;
+  final int? plannedFastPaceSecPerKm;
 
-  WorkoutSession copyWith({SessionFeel? feel}) {
+  WorkoutSession copyWith({SessionFeel? feel, bool? feedbackSubmitted}) {
     return WorkoutSession(
       id: id,
       title: title,
@@ -221,22 +253,52 @@ class WorkoutSession {
       feel: feel ?? this.feel,
       routeVariant: routeVariant,
       routeName: routeName,
+      activeDurationSeconds: activeDurationSeconds,
+      totalElapsedSeconds: totalElapsedSeconds,
+      routeSegments: routeSegments,
+      trackingQuality: trackingQuality,
+      isDemo: isDemo,
+      feedbackSubmitted: feedbackSubmitted ?? this.feedbackSubmitted,
+      targetType: targetType,
+      targetValue: targetValue,
+      completionRatio: completionRatio,
+      trainingGoal: trainingGoal,
+      estimatedCalories: estimatedCalories,
+      plannedFastPaceSecPerKm: plannedFastPaceSecPerKm,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'date': recordedAt.toIso8601String(),
-        'activity': activity.label,
-        'distanceKm': double.parse(distanceKm.toStringAsFixed(2)),
-        'durationSeconds': durationSeconds,
-        'avgPaceSecPerKm': avgPaceSecPerKm,
-        'steps': steps,
-        'cadenceSpm': cadenceSpm,
-        'calories': calories,
-        'feel': feel.label,
-      };
+    'id': id,
+    'title': title,
+    'date': recordedAt.toIso8601String(),
+    'activity': activity.label,
+    'distanceKm': distanceKm,
+    'durationSeconds': durationSeconds,
+    'avgPaceSecPerKm': avgPaceSecPerKm,
+    'steps': steps,
+    'cadenceSpm': cadenceSpm,
+    'calories': calories,
+    'feel': feel?.label,
+    'feedbackSubmitted': feedbackSubmitted,
+    'isDemo': isDemo,
+    'activeDurationSeconds': activeDurationSeconds,
+    'trackingQuality': trackingQuality,
+    'targetType': targetType?.label,
+    'targetValue': targetValue,
+    'completionRatio': completionRatio,
+    'plannedFastPaceSecPerKm': plannedFastPaceSecPerKm,
+    'splits': splits
+        .map(
+          (split) => {
+            'label': split.label,
+            'pace': split.paceSecPerKm,
+            'relativeSpeed': split.relativeSpeed,
+            'isFastest': split.isFastest,
+          },
+        )
+        .toList(),
+  };
 }
 
 class PlannedSession {

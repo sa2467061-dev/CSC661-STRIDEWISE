@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
@@ -33,7 +34,9 @@ class ProgressScreen extends StatelessWidget {
               Clipboard.setData(ClipboardData(text: json));
               Navigator.of(ctx).pop();
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Workout history copied to clipboard')),
+                const SnackBar(
+                  content: Text('Workout history copied to clipboard'),
+                ),
               );
             },
             child: const Text('Copy JSON'),
@@ -257,9 +260,7 @@ class ProgressScreen extends StatelessWidget {
                   SizedBox(
                     height: 125,
                     width: double.infinity,
-                    child: CustomPaint(
-                      painter: _PaceLinePainter(pacePoints),
-                    ),
+                    child: CustomPaint(painter: _PaceLinePainter(pacePoints)),
                   ),
                   const SizedBox(height: 4),
                   const Row(
@@ -763,10 +764,7 @@ class _HistorySummaryCell extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             label,
-            style: const TextStyle(
-              fontSize: 10.5,
-              color: AppColors.slate400,
-            ),
+            style: const TextStyle(fontSize: 10.5, color: AppColors.slate400),
           ),
         ],
       ),

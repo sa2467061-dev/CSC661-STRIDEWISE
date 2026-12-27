@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../theme/app_theme.dart';
 import '../widgets/stride_widgets.dart';
 
@@ -28,15 +29,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     (
       eyebrow: 'MADE FOR YOU',
       title: 'Get a plan that fits you',
-      text:
-          'A flexible training plan that grows with your fitness and your schedule.',
+      text: 'A flexible training plan that grows with your fitness and your schedule.',
       icon: Icons.calendar_today_rounded,
     ),
     (
       eyebrow: 'STAY IN THE ZONE',
       title: 'Coached by voice and vibration',
-      text:
-          'Timely cues keep you moving without needing to check your phone.',
+      text: 'Timely cues keep you moving without needing to check your phone.',
       icon: Icons.volume_up_rounded,
     ),
   ];
@@ -112,8 +111,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   itemBuilder: (context, index) {
                     return LayoutBuilder(
                       builder: (context, constraints) {
-                        final artHeight =
-                            (constraints.maxHeight * 0.58).clamp(180.0, 310.0);
+                        final artHeight = (constraints.maxHeight * 0.58).clamp(
+                          180.0,
+                          310.0,
+                        );
                         return SingleChildScrollView(
                           child: ConstrainedBox(
                             constraints: BoxConstraints(
@@ -142,8 +143,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                 ),
                                 const SizedBox(height: 8),
                                 ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 320),
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 320,
+                                  ),
                                   child: Text(
                                     _slides[index].title,
                                     textAlign: TextAlign.center,
@@ -158,8 +160,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                 ),
                                 const SizedBox(height: 8),
                                 ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 320),
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 320,
+                                  ),
                                   child: Text(
                                     _slides[index].text,
                                     textAlign: TextAlign.center,
@@ -299,10 +302,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   SizedBox(width: 3),
                   Text(
                     '/km',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: AppColors.slate500,
-                    ),
+                    style: TextStyle(fontSize: 11, color: AppColors.slate500),
                   ),
                 ],
               ),

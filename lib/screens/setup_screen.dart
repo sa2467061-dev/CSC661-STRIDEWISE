@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
@@ -19,24 +20,31 @@ class SetupScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = StrideScope.of(context);
+
     final isTime = state.setupTargetType == TargetType.time;
+
     final step = isTime ? 5.0 : 0.5;
+
     final formattedTarget = isTime
-        ? '${state.setupTargetValue.round().toString().padLeft(2, '0')}:00'
-        : state.setupTargetValue.toStringAsFixed(1);
+        ? StrideState.formatDuration((state.setupTargetValue * 60).round())
+        : state.setupTargetValue.toStringAsFixed(2);
+
     final unitLabel = isTime
         ? 'minutes'
         : (state.settings.distanceUnit == DistanceUnit.kilometres
-            ? 'kilometres'
-            : 'miles');
+              ? 'kilometres'
+              : 'miles');
 
     final suggested = state.nextPlannedSession;
+
+    final appliedPlan = state.setupRecommendation;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 120),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -64,7 +72,10 @@ class SetupScreen extends StatelessWidget {
               ),
             ],
           ),
+
           const SizedBox(height: 18),
+
+          // Suggested plan
           GestureDetector(
             onTap: onOpenNextPlan,
             child: Container(
@@ -89,7 +100,9 @@ class SetupScreen extends StatelessWidget {
                       size: 20,
                     ),
                   ),
+
                   const SizedBox(width: 11),
+
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -102,9 +115,12 @@ class SetupScreen extends StatelessWidget {
                             color: AppColors.navy,
                           ),
                         ),
+
                         const SizedBox(height: 2),
+
                         Text(
-                          '${suggested.title} · ${suggested.meta}',
+                          '${suggested.title} · '
+                          '${suggested.meta}',
                           style: const TextStyle(
                             fontSize: 11.5,
                             color: AppColors.slate500,
@@ -113,6 +129,7 @@ class SetupScreen extends StatelessWidget {
                       ],
                     ),
                   ),
+
                   const Icon(
                     Icons.chevron_right_rounded,
                     color: AppColors.slate500,
@@ -122,7 +139,10 @@ class SetupScreen extends StatelessWidget {
               ),
             ),
           ),
+
           const SizedBox(height: 18),
+
+          // Activity selection
           const Text(
             'Activity',
             style: TextStyle(
@@ -131,14 +151,19 @@ class SetupScreen extends StatelessWidget {
               color: AppColors.navy,
             ),
           ),
+
           const SizedBox(height: 8),
+
           StrideSegmented<ActivityType>(
             options: ActivityType.values,
             value: state.setupActivity,
             labelBuilder: (a) => a.label,
             onChanged: state.setSetupActivity,
           ),
+
           const SizedBox(height: 18),
+
+          // Target type selection
           const Text(
             'Target type',
             style: TextStyle(
@@ -147,14 +172,19 @@ class SetupScreen extends StatelessWidget {
               color: AppColors.navy,
             ),
           ),
+
           const SizedBox(height: 8),
+
           StrideSegmented<TargetType>(
             options: TargetType.values,
             value: state.setupTargetType,
             labelBuilder: (t) => t.label,
             onChanged: state.setSetupTargetType,
           ),
+
           const SizedBox(height: 17),
+
+          // Workout target stepper
           Container(
             height: 112,
             decoration: BoxDecoration(
@@ -170,28 +200,36 @@ class SetupScreen extends StatelessWidget {
                   icon: Icons.remove_rounded,
                   onTap: () => state.adjustSetupTarget(-step),
                 ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      formattedTarget,
-                      style: const TextStyle(
-                        fontSize: 37,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1.5,
-                        color: AppColors.navy,
+
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          formattedTarget,
+                          style: const TextStyle(
+                            fontSize: 37,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -1.5,
+                            color: AppColors.navy,
+                          ),
+                        ),
                       ),
-                    ),
-                    Text(
-                      unitLabel,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.slate400,
-                        fontWeight: FontWeight.w500,
+
+                      Text(
+                        unitLabel,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.slate400,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+
                 _StepperButton(
                   key: const ValueKey('target-plus'),
                   icon: Icons.add_rounded,
@@ -200,7 +238,115 @@ class SetupScreen extends StatelessWidget {
               ],
             ),
           ),
+
           const SizedBox(height: 17),
+
+          // Personalised plan details
+          if (appliedPlan != null) ...[
+            Container(
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.primaryBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.check_circle_outline,
+                        size: 18,
+                        color: AppColors.primary,
+                      ),
+
+                      const SizedBox(width: 7),
+
+                      Expanded(
+                        child: Text(
+                          appliedPlan.title,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 5),
+
+                  Text(
+                    appliedPlan.hasIntervals
+                        ? '${appliedPlan.phases.length} '
+                              'training phases'
+                        : appliedPlan.isRecovery
+                        ? 'Comfortable recovery workout'
+                        : 'Steady workout',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.slate600,
+                    ),
+                  ),
+
+                  if (appliedPlan.baselinePaceSecPerKm != null) ...[
+                    const SizedBox(height: 5),
+
+                    Text(
+                      'Baseline pace: '
+                      '${state.formatPace(appliedPlan.baselinePaceSecPerKm, colon: true)} '
+                      '${state.settings.distanceUnit.paceLabel}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.slate600,
+                      ),
+                    ),
+                  ],
+
+                  if (appliedPlan.fastPaceSecPerKm != null) ...[
+                    const SizedBox(height: 5),
+
+                    Text(
+                      'Fast pace: '
+                      '${state.formatPace(appliedPlan.fastPaceSecPerKm, colon: true)} '
+                      '${state.settings.distanceUnit.paceLabel}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.orangeDark,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+
+                    const SizedBox(height: 4),
+
+                    Text(
+                      'Recovery pace: '
+                      '${state.formatPace(appliedPlan.easyPaceSecPerKm, colon: true)} '
+                      '${state.settings.distanceUnit.paceLabel}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.primaryDark,
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 8),
+
+                  const Text(
+                    'Changing the activity or target '
+                    'will switch to a manual steady workout.',
+                    style: TextStyle(fontSize: 10.5, color: AppColors.slate500),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+          ],
+
+          // Coaching settings
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
@@ -217,7 +363,9 @@ class SetupScreen extends StatelessWidget {
                   value: state.setupVoice,
                   onToggle: state.toggleSetupVoice,
                 ),
+
                 const Divider(height: 1, color: AppColors.surfaceMuted),
+
                 _OptionRow(
                   icon: Icons.vibration_rounded,
                   title: 'Vibration',
@@ -225,77 +373,55 @@ class SetupScreen extends StatelessWidget {
                   value: state.setupVibration,
                   onToggle: state.toggleSetupVibration,
                 ),
+
                 const Divider(height: 1, color: AppColors.surfaceMuted),
-                _OptionRow(
-                  icon: Icons.pause_rounded,
-                  title: 'Auto-pause',
-                  subtitle: 'Pause when you stop',
-                  value: state.setupAutoPause,
-                  onToggle: state.toggleSetupAutoPause,
+
+                // Auto-pause is not implemented yet.
+                Opacity(
+                  opacity: 0.55,
+                  child: IgnorePointer(
+                    child: _OptionRow(
+                      icon: Icons.pause_rounded,
+                      title: 'Auto-pause',
+                      subtitle: 'Not available yet',
+                      value: false,
+                      onToggle: state.toggleSetupAutoPause,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
+
           const SizedBox(height: 14),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
+
+          // GPS information
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 3),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.25),
-                              spreadRadius: 4,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Flexible(
-                        child: Text.rich(
-                          overflow: TextOverflow.ellipsis,
-                          TextSpan(
-                            text: 'GPS signal: ',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: AppColors.slate500,
-                            ),
-                            children: [
-                              TextSpan(
-                                text: 'Strong',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.navy,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                Icon(
+                  Icons.gps_fixed_rounded,
+                  color: AppColors.slate500,
+                  size: 16,
                 ),
-                const SizedBox(width: 8),
-                const Text(
-                  'Accuracy 4 m',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppColors.slate400,
+
+                SizedBox(width: 8),
+
+                Expanded(
+                  child: Text(
+                    'GPS will be checked when '
+                    'your workout starts.',
+                    style: TextStyle(fontSize: 11.5, color: AppColors.slate500),
                   ),
                 ),
               ],
             ),
           ),
+
           const SizedBox(height: 16),
+
+          // Start workout
           StrideButton(
             onPressed: onStartCountdown,
             pulseShadow: true,
@@ -303,7 +429,9 @@ class SetupScreen extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(Icons.play_arrow_rounded, size: 22),
+
                 SizedBox(width: 8),
+
                 Text('Start Session'),
               ],
             ),
@@ -314,8 +442,10 @@ class SetupScreen extends StatelessWidget {
   }
 }
 
+// Target adjustment button
 class _StepperButton extends StatelessWidget {
   const _StepperButton({super.key, required this.icon, required this.onTap});
+
   final IconData icon;
   final VoidCallback onTap;
 
@@ -336,6 +466,7 @@ class _StepperButton extends StatelessWidget {
   }
 }
 
+// Coaching setting row
 class _OptionRow extends StatelessWidget {
   const _OptionRow({
     required this.icon,
@@ -358,7 +489,9 @@ class _OptionRow extends StatelessWidget {
       child: Row(
         children: [
           Icon(icon, size: 20, color: AppColors.slate500),
+
           const SizedBox(width: 11),
+
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -372,6 +505,7 @@ class _OptionRow extends StatelessWidget {
                     color: AppColors.navy,
                   ),
                 ),
+
                 Text(
                   subtitle,
                   style: const TextStyle(
@@ -382,6 +516,7 @@ class _OptionRow extends StatelessWidget {
               ],
             ),
           ),
+
           StrideToggle(value: value, onChanged: onToggle),
         ],
       ),

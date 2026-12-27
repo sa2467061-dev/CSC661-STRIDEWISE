@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+
 import '../theme/app_theme.dart';
 import '../widgets/stride_widgets.dart';
 
@@ -131,8 +132,9 @@ class _SplashScreenState extends State<SplashScreen>
                                   borderRadius: BorderRadius.circular(29),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: AppColors.primaryDeep
-                                          .withValues(alpha: 0.30),
+                                      color: AppColors.primaryDeep.withValues(
+                                        alpha: 0.30,
+                                      ),
                                       blurRadius: 50,
                                       offset: const Offset(0, 24),
                                     ),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/stride_widgets.dart';
@@ -146,7 +147,9 @@ class HomeScreen extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                state.streakDays > 0 ? 'Keep it going!' : 'Start your streak today',
+                state.streakDays > 0
+                    ? 'Keep it going!'
+                    : 'Start your streak today',
                 style: const TextStyle(
                   color: AppColors.slate400,
                   fontSize: 11.5,
@@ -205,7 +208,9 @@ class HomeScreen extends StatelessWidget {
                                 vertical: 5,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.15),
+                                color: AppColors.primary.withValues(
+                                  alpha: 0.15,
+                                ),
                                 borderRadius: BorderRadius.circular(7),
                               ),
                               child: Text(

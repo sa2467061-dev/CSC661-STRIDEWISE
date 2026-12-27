@@ -1,25 +1,19 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+
 import '../theme/app_theme.dart';
 
 /// Custom painter matching the prototype shoe SVG icon.
 class ShoeMarkIcon extends StatelessWidget {
-  const ShoeMarkIcon({
-    super.key,
-    this.size = 24,
-    this.color = Colors.white,
-  });
+  const ShoeMarkIcon({super.key, this.size = 24, this.color = Colors.white});
 
   final double size;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size.square(size),
-      painter: _ShoePainter(color),
-    );
+    return CustomPaint(size: Size.square(size), painter: _ShoePainter(color));
   }
 }
 
@@ -61,11 +55,7 @@ class _ShoePainter extends CustomPainter {
 }
 
 class StrideLogo extends StatelessWidget {
-  const StrideLogo({
-    super.key,
-    this.light = false,
-    this.compact = false,
-  });
+  const StrideLogo({super.key, this.light = false, this.compact = false});
 
   final bool light;
   final bool compact;
@@ -96,10 +86,7 @@ class StrideLogo extends StatelessWidget {
                     ],
             ),
             child: Center(
-              child: ShoeMarkIcon(
-                size: compact ? 22 : 32,
-                color: Colors.white,
-              ),
+              child: ShoeMarkIcon(size: compact ? 22 : 32, color: Colors.white),
             ),
           ),
         ),
@@ -159,10 +146,14 @@ class _StrideButtonState extends State<StrideButton> {
     };
     final border = switch (widget.variant) {
       StrideButtonVariant.primary => null,
-      StrideButtonVariant.outline =>
-        Border.all(color: AppColors.slate300, width: 1.5),
-      StrideButtonVariant.danger =>
-        Border.all(color: AppColors.dangerBorder, width: 1.5),
+      StrideButtonVariant.outline => Border.all(
+        color: AppColors.slate300,
+        width: 1.5,
+      ),
+      StrideButtonVariant.danger => Border.all(
+        color: AppColors.dangerBorder,
+        width: 1.5,
+      ),
     };
 
     return GestureDetector(
@@ -210,11 +201,7 @@ class _StrideButtonState extends State<StrideButton> {
 }
 
 class StrideToggle extends StatelessWidget {
-  const StrideToggle({
-    super.key,
-    required this.value,
-    required this.onChanged,
-  });
+  const StrideToggle({super.key, required this.value, required this.onChanged});
 
   final bool value;
   final VoidCallback onChanged;
@@ -397,12 +384,14 @@ class EyebrowText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color =
-        light ? Colors.white.withValues(alpha: 0.72) : AppColors.primary;
+    final color = light
+        ? Colors.white.withValues(alpha: 0.72)
+        : AppColors.primary;
     return Row(
       mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment:
-          centered ? MainAxisAlignment.center : MainAxisAlignment.start,
+      mainAxisAlignment: centered
+          ? MainAxisAlignment.center
+          : MainAxisAlignment.start,
       children: [
         if (icon != null) ...[
           Icon(icon, size: 14, color: color),
@@ -807,10 +796,11 @@ class _RouteMapPainter extends CustomPainter {
       canvas.drawPath(subPath, shadowPaint);
       canvas.drawPath(subPath, routePaint);
 
-      final startPos = metric.getTangentForOffset(0)?.position ?? const Offset(61, 151);
+      final startPos =
+          metric.getTangentForOffset(0)?.position ?? const Offset(61, 151);
       final endPos =
           metric.getTangentForOffset(metric.length * progress)?.position ??
-              const Offset(281, 137);
+          const Offset(281, 137);
 
       // Start dot
       canvas.drawCircle(startPos, 6.5, Paint()..color = Colors.white);
@@ -918,14 +908,14 @@ class _MiniRoutePainter extends CustomPainter {
 
     final path = variant % 2 == 0
         ? (Path()
-          ..moveTo(10, 55)
-          ..cubicTo(30, 45, 12, 21, 32, 17)
-          ..cubicTo(52, 13, 53, 39, 71, 32)
-          ..cubicTo(81, 28, 77, 14, 84, 7))
+            ..moveTo(10, 55)
+            ..cubicTo(30, 45, 12, 21, 32, 17)
+            ..cubicTo(52, 13, 53, 39, 71, 32)
+            ..cubicTo(81, 28, 77, 14, 84, 7))
         : (Path()
-          ..moveTo(10, 56)
-          ..cubicTo(25, 52, 25, 22, 42, 24)
-          ..cubicTo(58, 26, 54, 48, 78, 30));
+            ..moveTo(10, 56)
+            ..cubicTo(25, 52, 25, 22, 42, 24)
+            ..cubicTo(58, 26, 54, 48, 78, 30));
     canvas.drawPath(path, paint);
     canvas.restore();
   }

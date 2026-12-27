@@ -1,15 +1,13 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/stride_widgets.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({
-    super.key,
-    required this.onChangeGoal,
-  });
+  const SettingsScreen({super.key, required this.onChangeGoal});
 
   final VoidCallback onChangeGoal;
 
@@ -44,8 +42,9 @@ class SettingsScreen extends StatelessWidget {
                       child: TextField(
                         controller: weightCtrl,
                         keyboardType: TextInputType.number,
-                        decoration:
-                            const InputDecoration(labelText: 'Weight (kg)'),
+                        decoration: const InputDecoration(
+                          labelText: 'Weight (kg)',
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -53,8 +52,9 @@ class SettingsScreen extends StatelessWidget {
                       child: TextField(
                         controller: heightCtrl,
                         keyboardType: TextInputType.number,
-                        decoration:
-                            const InputDecoration(labelText: 'Height (cm)'),
+                        decoration: const InputDecoration(
+                          labelText: 'Height (cm)',
+                        ),
                       ),
                     ),
                   ],
@@ -104,12 +104,7 @@ class SettingsScreen extends StatelessWidget {
   }
 
   void _pickAlertFrequency(BuildContext context, StrideState state) {
-    const options = [
-      'Every 0.5 km',
-      'Every 1 km',
-      'Every 2 km',
-      'Every 5 min',
-    ];
+    const options = ['Every 0.5 km', 'Every 1 km', 'Every 2 km', 'Every 5 min'];
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.white,
@@ -515,8 +510,7 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () => _showInfoDialog(
                   context,
                   title: 'About StrideWise',
-                  body:
-                      'StrideWise helps walkers, joggers, and runners build consistency with adaptive plans, live session tracking, and clear progress metrics.',
+                  body: 'StrideWise helps walkers, joggers, and runners build consistency with adaptive plans, live session tracking, and clear progress metrics.',
                 ),
               ),
               _SettingRow(
@@ -526,8 +520,7 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () => _showInfoDialog(
                   context,
                   title: 'Safety Disclaimer',
-                  body:
-                      'StrideWise provides general fitness guidance and is not a substitute for professional medical advice. Stop exercising if you feel dizzy or unwell.',
+                  body: 'StrideWise provides general fitness guidance and is not a substitute for professional medical advice. Stop exercising if you feel dizzy or unwell.',
                 ),
               ),
             ],
@@ -624,9 +617,7 @@ class _SettingRow extends StatelessWidget {
           color: Colors.white,
           border: isLast
               ? null
-              : const Border(
-                  bottom: BorderSide(color: AppColors.surfaceMuted),
-                ),
+              : const Border(bottom: BorderSide(color: AppColors.surfaceMuted)),
         ),
         child: Row(
           children: [

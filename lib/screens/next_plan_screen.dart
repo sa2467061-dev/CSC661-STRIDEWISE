@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+
+import '../models/stride_models.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/stride_widgets.dart';
@@ -15,16 +17,36 @@ class NextPlanScreen extends StatelessWidget {
   final VoidCallback onAccept;
   final VoidCallback onAdjust;
 
+  Color _phaseColor(String label) {
+    return switch (label) {
+      'FAST' => AppColors.orange,
+      'RECOVERY' => AppColors.primaryLight,
+      'WARM UP' => AppColors.blueLight,
+      'COOL DOWN' => AppColors.blueLight,
+      _ => AppColors.primary,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = StrideScope.of(context);
-    final plan = state.adaptiveNextPlan;
-    final tomorrow = DateTime.now().add(const Duration(days: 1));
-    const weekdays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-    const months = [
-      'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
-      'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
-    ];
+    final plan = state.suggestedRecommendation;
+
+    final isTime = plan.targetType == TargetType.time;
+
+    final paceUnit = state.settings.distanceUnit.paceLabel;
+
+    final targetText = isTime
+        ? '${StrideState.formatDuration((plan.targetValue * 60).round())} min'
+        : state.formatDistanceWithUnit(plan.targetValue, decimals: 2);
+
+    final status = plan.isBaseline
+        ? 'BASELINE'
+        : plan.isRecovery
+        ? 'RECOVERY'
+        : plan.isProgression
+        ? 'PROGRESSION'
+        : 'STEADY TRAINING';
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
@@ -47,39 +69,44 @@ class NextPlanScreen extends StatelessWidget {
                       color: AppColors.primarySoft,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Text(
-                      'WEEK 3 · BUILD',
-                      style: TextStyle(
+                    child: Text(
+                      status,
+                      style: const TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
                         color: AppColors.primaryDark,
                       ),
                     ),
                   ),
                 ],
               ),
+
               const SizedBox(height: 22),
+
               const EyebrowText('PERSONALISED FOR YOU'),
+
               const SizedBox(height: 4),
+
               const Text(
                 'Your next session',
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: -1.0,
+                  letterSpacing: -1,
                   color: AppColors.navy,
                 ),
               ),
+
               const SizedBox(height: 6),
+
               const Text(
-                "Based on today's effort and your progress.",
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: AppColors.slate500,
-                ),
+                'Based on your recorded workouts, '
+                'training goal and feedback.',
+                style: TextStyle(fontSize: 13.5, color: AppColors.slate500),
               ),
+
               const SizedBox(height: 20),
+
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -90,286 +117,233 @@ class NextPlanScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        state.profile.goal.label.toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    Text(
+                      plan.title,
+                      style: const TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.navy,
+                      ),
+                    ),
+
+                    const SizedBox(height: 4),
+
+                    Text(
+                      plan.subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.slate500,
+                      ),
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    _MetricRow(
+                      label: 'Activity',
+                      value: plan.activity.label,
+                      icon: Icons.directions_run_rounded,
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    _MetricRow(
+                      label: isTime ? 'Duration target' : 'Distance target',
+                      value: targetText,
+                      icon: isTime
+                          ? Icons.schedule_rounded
+                          : Icons.route_rounded,
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    _MetricRow(
+                      label: 'Baseline pace',
+                      value: plan.baselinePaceSecPerKm == null
+                          ? 'Not established'
+                          : '${state.formatPace(plan.baselinePaceSecPerKm, colon: true)} $paceUnit',
+                      icon: Icons.speed_rounded,
+                    ),
+
+                    if (plan.fastPaceSecPerKm != null) ...[
+                      const SizedBox(height: 14),
+
+                      _MetricRow(
+                        label: 'Fast interval pace',
+                        value:
+                            '${state.formatPace(plan.fastPaceSecPerKm, colon: true)} $paceUnit',
+                        icon: Icons.bolt_rounded,
+                        color: AppColors.orange,
+                      ),
+
+                      const SizedBox(height: 14),
+
+                      _MetricRow(
+                        label: 'Recovery pace',
+                        value:
+                            '${state.formatPace(plan.easyPaceSecPerKm, colon: true)} $paceUnit',
+                        icon: Icons.favorite_border_rounded,
+                      ),
+                    ],
+
+                    const SizedBox(height: 20),
+
+                    const Text(
+                      'SESSION STRUCTURE',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                        color: AppColors.slate400,
+                      ),
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    if (!plan.hasIntervals) ...[
+                      Container(
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                      ),
+
+                      const SizedBox(height: 8),
+
+                      Text(
+                        plan.isRecovery
+                            ? 'Comfortable recovery effort'
+                            : 'Comfortable steady effort',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.slate500,
+                        ),
+                      ),
+                    ] else ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: SizedBox(
+                          height: 14,
+                          child: Row(
+                            children: [
+                              for (final phase in plan.phases)
+                                Expanded(
+                                  flex: phase.durationSeconds,
+                                  child: Container(
+                                    color: _phaseColor(phase.label),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      for (final entry in plan.phases.asMap().entries)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 5,
-                                ),
+                                width: 9,
+                                height: 9,
                                 decoration: BoxDecoration(
-                                  color: AppColors.primarySoft,
-                                  borderRadius: BorderRadius.circular(7),
+                                  color: _phaseColor(entry.value.label),
+                                  shape: BoxShape.circle,
                                 ),
+                              ),
+
+                              const SizedBox(width: 8),
+
+                              Expanded(
                                 child: Text(
-                                  state.profile.goal.label.toUpperCase(),
+                                  '${entry.key + 1}. '
+                                  '${entry.value.label}',
                                   style: const TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.8,
-                                    color: AppColors.primaryDark,
+                                    fontSize: 11.5,
+                                    color: AppColors.navy,
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 9),
+
                               Text(
-                                plan.title,
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.navy,
+                                StrideState.formatDuration(
+                                  entry.value.durationSeconds,
                                 ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                plan.subtitle,
                                 style: const TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 11.5,
                                   color: AppColors.slate500,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Container(
-                          width: 54,
-                          height: 64,
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          decoration: BoxDecoration(
-                            color: AppColors.navy,
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                weekdays[tomorrow.weekday - 1],
-                                style: const TextStyle(
-                                  fontSize: 8.5,
-                                  color: AppColors.slate400,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                '${tomorrow.day}',
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                  height: 1.1,
-                                ),
-                              ),
-                              Text(
-                                months[tomorrow.month - 1],
-                                style: const TextStyle(
-                                  fontSize: 8.5,
-                                  color: AppColors.slate400,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        _FactItem(
-                          icon: Icons.schedule_rounded,
-                          value: '${plan.durationMin} min',
-                          label: 'Duration',
-                        ),
-                        const SizedBox(width: 34),
-                        _FactItem(
-                          icon: Icons.route_rounded,
-                          value:
-                              '~${state.formatDistanceWithUnit(plan.distanceKm, decimals: 1)}',
-                          label: 'Distance',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'SESSION STRUCTURE',
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.slate400,
-                            letterSpacing: 0.7,
-                          ),
-                        ),
-                        Text(
-                          '${plan.durationMin} MIN',
-                          style: const TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.slate400,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 7),
-                    SizedBox(
-                      height: 14,
-                      child: Row(
-                        children: plan.segments.asMap().entries.map((e) {
-                          final isLast = e.key == plan.segments.length - 1;
-                          return Expanded(
-                            flex: (e.value.fraction * 100).round(),
-                            child: Container(
-                              margin: EdgeInsets.only(right: isLast ? 0 : 3),
-                              decoration: BoxDecoration(
-                                color: e.value.color,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: plan.segments
-                          .map(
-                            (seg) => Text(
-                              seg.label,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                color: AppColors.slate400,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                    ),
+                    ],
                   ],
                 ),
               ),
+
               const SizedBox(height: 13),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.orangeSoft,
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      Icons.bolt_rounded,
-                      color: AppColors.orange,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 11),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Why this plan?',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.navy,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            plan.whyText,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.slate600,
-                              height: 1.45,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+
+              _ExplanationCard(
+                title: 'Why this plan?',
+                description: plan.whyText,
+                icon: Icons.bolt_rounded,
+                iconColor: AppColors.orange,
+                background: AppColors.orangeSoft,
               ),
+
               const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.favorite_border_rounded,
-                      color: AppColors.primary,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 11),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Recovery looks good',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.navy,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            plan.recoveryNote,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AppColors.slate400,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+
+              _ExplanationCard(
+                title: 'Recovery guidance',
+                description: plan.recoveryNote,
+                icon: Icons.favorite_border_rounded,
+                iconColor: AppColors.primary,
+                background: Colors.white,
               ),
+
               const SizedBox(height: 20),
+
               StrideButton(
                 onPressed: () {
                   state.acceptNextPlan();
                   onAccept();
                 },
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.check_rounded, size: 20),
-                    SizedBox(width: 7),
-                    Text('Accept Plan'),
-                  ],
-                ),
+                child: const Text('Accept Plan'),
               ),
+
               const SizedBox(height: 9),
+
               StrideButton(
                 variant: StrideButtonVariant.outline,
                 onPressed: () {
                   state.loadAdaptivePlanIntoSetup();
                   onAdjust();
                 },
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.edit_outlined, size: 19),
-                    SizedBox(width: 7),
-                    Text('Adjust'),
-                  ],
-                ),
+                child: const Text('Adjust'),
               ),
             ],
           ),
@@ -379,44 +353,112 @@ class NextPlanScreen extends StatelessWidget {
   }
 }
 
-class _FactItem extends StatelessWidget {
-  const _FactItem({
-    required this.icon,
-    required this.value,
+class _MetricRow extends StatelessWidget {
+  const _MetricRow({
     required this.label,
+    required this.value,
+    required this.icon,
+    this.color = AppColors.primary,
   });
 
-  final IconData icon;
-  final String value;
   final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 19, color: AppColors.primary),
-        const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: AppColors.navy,
+        Icon(icon, size: 22, color: color),
+
+        const SizedBox(width: 11),
+
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(fontSize: 11, color: AppColors.slate400),
               ),
-            ),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.slate400,
+
+              const SizedBox(height: 3),
+
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.navy,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
+    );
+  }
+}
+
+class _ExplanationCard extends StatelessWidget {
+  const _ExplanationCard({
+    required this.title,
+    required this.description,
+    required this.icon,
+    required this.iconColor,
+    required this.background,
+  });
+
+  final String title;
+  final String description;
+  final IconData icon;
+  final Color iconColor;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: iconColor, size: 21),
+
+          const SizedBox(width: 11),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.navy,
+                  ),
+                ),
+
+                const SizedBox(height: 4),
+
+                Text(
+                  description,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.45,
+                    color: AppColors.slate600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

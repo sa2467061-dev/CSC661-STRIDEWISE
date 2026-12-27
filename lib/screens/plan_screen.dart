@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
@@ -18,8 +19,18 @@ class PlanScreen extends StatelessWidget {
     final baseStart = DateTime(2026, 6, 24).add(Duration(days: offset * 7));
     final baseEnd = baseStart.add(const Duration(days: 6));
     const months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December',
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
     ];
     return '${baseStart.day}–${baseEnd.day} ${months[baseEnd.month - 1]}';
   }
@@ -28,11 +39,15 @@ class PlanScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = StrideScope.of(context);
     final sessions = state.weekSessions;
-    final doneCount =
-        sessions.where((s) => s.status == PlanSessionStatus.done).length;
-    final workoutTotal =
-        sessions.where((s) => s.status != PlanSessionStatus.rest).length;
-    final pct = workoutTotal == 0 ? 0 : ((doneCount / workoutTotal) * 100).round();
+    final doneCount = sessions
+        .where((s) => s.status == PlanSessionStatus.done)
+        .length;
+    final workoutTotal = sessions
+        .where((s) => s.status != PlanSessionStatus.rest)
+        .length;
+    final pct = workoutTotal == 0
+        ? 0
+        : ((doneCount / workoutTotal) * 100).round();
     final weekStartDay = 24 + (state.selectedWeekOffset * 7);
 
     return SingleChildScrollView(
@@ -193,7 +208,9 @@ class PlanScreen extends StatelessWidget {
                       value: workoutTotal == 0 ? 0 : doneCount / workoutTotal,
                       minHeight: 6,
                       backgroundColor: AppColors.border,
-                      valueColor: const AlwaysStoppedAnimation(AppColors.primary),
+                      valueColor: const AlwaysStoppedAnimation(
+                        AppColors.primary,
+                      ),
                     ),
                   ),
                 ),
@@ -257,7 +274,7 @@ class PlanScreen extends StatelessWidget {
                 onTap: () {
                   if (s.status == PlanSessionStatus.today ||
                       s.status == PlanSessionStatus.upcoming) {
-                    state.loadSuggestedIntoSetup();
+                    state.loadPlannedIntoSetup(s);
                     onStartSession();
                   }
                 },

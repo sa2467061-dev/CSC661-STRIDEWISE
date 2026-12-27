@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
@@ -50,9 +51,13 @@ class SummaryScreen extends StatelessWidget {
       ),
       ('Duration', StrideState.formatDuration(session.durationSeconds)),
       ('Avg pace', state.formatPace(session.avgPaceSecPerKm)),
-      ('Steps', _formatThousands(session.steps)),
-      ('Cadence', '${session.cadenceSpm} spm'),
-      ('Calories', '${session.calories} kcal'),
+      (
+        'Target',
+        session.completionRatio == null
+            ? 'Not set'
+            : '${(session.completionRatio! * 100).round()}%',
+      ),
+      ('Tracking', session.trackingQuality),
     ];
 
     return Scaffold(
@@ -141,7 +146,9 @@ class SummaryScreen extends StatelessWidget {
                         border: isLastCol
                             ? null
                             : const Border(
-                                right: BorderSide(color: AppColors.surfaceMuted),
+                                right: BorderSide(
+                                  color: AppColors.surfaceMuted,
+                                ),
                               ),
                       ),
                       child: Column(
@@ -196,7 +203,10 @@ class SummaryScreen extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(16),
@@ -367,8 +377,9 @@ class SummaryScreen extends StatelessWidget {
                                 boxShadow: active
                                     ? [
                                         BoxShadow(
-                                          color: AppColors.primary
-                                              .withValues(alpha: 0.12),
+                                          color: AppColors.primary.withValues(
+                                            alpha: 0.12,
+                                          ),
                                           blurRadius: 10,
                                           offset: const Offset(0, 4),
                                         ),
@@ -427,13 +438,5 @@ class SummaryScreen extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  static String _formatThousands(int value) {
-    final s = value.toString();
-    if (s.length <= 3) return s;
-    final head = s.substring(0, s.length - 3);
-    final tail = s.substring(s.length - 3);
-    return '$head,$tail';
   }
 }
