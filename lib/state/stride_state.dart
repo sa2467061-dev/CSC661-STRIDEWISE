@@ -4,21 +4,26 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../algorithms/motion_metrics.dart';
 import '../algorithms/training_plan_engine.dart';
+import '../algorithms/workout_analytics.dart';
+import '../algorithms/weekly_planner.dart';
 import '../models/gps_sample.dart';
 import '../models/stride_models.dart';
 import '../models/training_recommendation.dart';
+import '../services/preference_codec.dart';
 import '../theme/app_theme.dart';
 import '../utils/pace_calculator.dart';
 
 /// Central state for StrideWise.
 class StrideState extends ChangeNotifier {
-  StrideState({bool demoMode = false}) {
+  StrideState({bool demoMode = false, DateTime Function()? now})
+    : _demoMode = demoMode,
+      _now = now ?? DateTime.now {
     if (demoMode) {
       _seedInitialData();
     } else {
       _sessions = [];
-      _weekSessions = _buildPlanForGoal(_profile.goal);
     }
   }
 
@@ -33,6 +38,114 @@ class StrideState extends ChangeNotifier {
   );
 
   CoachSettings _settings = const CoachSettings();
+  bool _onboardingCompleted = false;
+  bool _disposed = false;
+  bool get onboardingCompleted => _onboardingCompleted;
+  static const _preferencesKey = 'stridewise_preferences_v1';
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void completeOnboarding() {
+    if (_onboardingCompleted) return;
+    _onboardingCompleted = true;
+    _persistPreferences();
+    notifyListeners();
+  }
+
+  // Bind a saved plan to the real history it was accepted against.
+  // If history and preferences were interrupted between disk writes,
+  // a stale plan will not be restored.
+  String _historySignature() => jsonEncode(
+    (_sessions.where((session) => !session.isDemo).toList()
+          ..sort((a, b) => a.id.compareTo(b.id)))
+        .map(
+          (session) => [
+            session.id,
+            session.feel?.name,
+            session.feedbackSubmitted,
+          ],
+        )
+        .toList(),
+  );
+
+  Future<void> restoreAppState() async {
+    if (_demoMode || _disposed) return;
+    try {
+      await loadPersistedSessions();
+      if (_disposed) return;
+      final prefs = await SharedPreferences.getInstance();
+      if (_disposed) return;
+      final encoded = prefs.getString(_preferencesKey);
+      if (encoded == null) return;
+      final data = Map<String, dynamic>.from(jsonDecode(encoded) as Map);
+      if (data['schemaVersion'] != 1) return;
+      if (data['profile'] is Map) {
+        _profile = PreferenceCodec.profileFromJson(
+          Map<String, dynamic>.from(data['profile'] as Map),
+          _profile,
+        );
+      }
+      if (data['settings'] is Map) {
+        _settings = PreferenceCodec.settingsFromJson(
+          Map<String, dynamic>.from(data['settings'] as Map),
+          _settings,
+        );
+      }
+      _onboardingCompleted = data['onboardingCompleted'] == true;
+      _setupActivity = _profile.preferredActivity;
+      _setupVoice = _settings.voiceEnabled;
+      _setupVibration = _settings.vibrationEnabled;
+      _setupAutoPause = _settings.autoPause;
+      _acceptedRecommendation = null;
+      _setupRecommendation = null;
+      if (data['acceptedPlan'] is Map &&
+          data['historySignature'] == _historySignature()) {
+        try {
+          final plan = PreferenceCodec.planFromJson(
+            Map<String, dynamic>.from(data['acceptedPlan'] as Map),
+          );
+          if (_matchesLivePlan(plan)) {
+            _acceptedRecommendation = plan;
+            _applyRecommendation(plan);
+          }
+        } catch (error) {
+          debugPrint('StrideWise ignored invalid accepted plan: $error');
+        }
+      }
+      notifyListeners();
+    } catch (error) {
+      debugPrint('StrideWise could not restore preferences: $error');
+    }
+  }
+
+  // Use the same serial queue as workout history writes.
+  Future<void> _persistPreferences() {
+    if (_demoMode) return Future<void>.value();
+    final plan = _acceptedRecommendation;
+    final encoded = jsonEncode({
+      'schemaVersion': 1,
+      'profile': PreferenceCodec.profileToJson(_profile),
+      'settings': PreferenceCodec.settingsToJson(_settings),
+      'onboardingCompleted': _onboardingCompleted,
+      'acceptedPlan': plan == null ? null : PreferenceCodec.planToJson(plan),
+      'historySignature': _historySignature(),
+    });
+    _pendingSessionWrite = _pendingSessionWrite.then<void>((_) async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (!await prefs.setString(_preferencesKey, encoded)) {
+          debugPrint('StrideWise preferences write failed.');
+        }
+      } catch (error) {
+        debugPrint('StrideWise preferences write failed: $error');
+      }
+    });
+    return _pendingSessionWrite;
+  }
 
   // Navigation
   int _currentTab = 0;
@@ -45,8 +158,25 @@ class StrideState extends ChangeNotifier {
 
   TrainingRecommendation? get setupRecommendation => _setupRecommendation;
 
-  TrainingRecommendation get suggestedRecommendation =>
-      _acceptedRecommendation ?? adaptiveNextPlan;
+  bool _samePrescription(TrainingRecommendation a, TrainingRecommendation b) =>
+      jsonEncode(PreferenceCodec.planToJson(a)) ==
+      jsonEncode(PreferenceCodec.planToJson(b));
+
+  bool _matchesLivePlan(TrainingRecommendation plan) =>
+      !plan.isRestDay && _samePrescription(plan, adaptiveNextPlan);
+
+  bool get setupPrescriptionIsCurrent =>
+      _setupRecommendation == null || _matchesLivePlan(_setupRecommendation!);
+
+  TrainingRecommendation get suggestedRecommendation {
+    final live = adaptiveNextPlan;
+    final accepted = _acceptedRecommendation;
+    return accepted != null &&
+            !live.isRestDay &&
+            _samePrescription(accepted, live)
+        ? accepted
+        : live;
+  }
 
   // Session setup
   ActivityType _setupActivity = ActivityType.jog;
@@ -59,19 +189,20 @@ class StrideState extends ChangeNotifier {
   bool _setupAutoPause = true;
 
   // Training and history
-  int _streakDays = 5;
+  final bool _demoMode;
+  final DateTime Function() _now;
 
   final int _weeklyTargetSessions = 3;
 
   int _selectedWeekOffset = 0;
-  int _selectedDayIndex = 1;
+  int? _selectedDayIndex;
 
   ProgressRange _progressRange = ProgressRange.month;
 
   int _progressSubTab = 0;
 
   List<WorkoutSession> _sessions = [];
-  List<PlannedSession> _weekSessions = [];
+  final Set<String> _mutedCalendarDays = {};
 
   String? _selectedSummarySessionId;
 
@@ -96,13 +227,25 @@ class StrideState extends ChangeNotifier {
   bool get setupAutoPause => _setupAutoPause;
 
   // Progress getters
-  int get streakDays => _streakDays;
+  WorkoutAnalytics get analytics => WorkoutAnalytics(
+    sessions: _sessions,
+    now: _now(),
+    includeDemo: _demoMode,
+  );
+
+  int get streakDays => analytics.currentStreak;
 
   int get weeklyTargetSessions => _weeklyTargetSessions;
 
   int get selectedWeekOffset => _selectedWeekOffset;
 
-  int get selectedDayIndex => _selectedDayIndex;
+  int get selectedDayIndex =>
+      _selectedDayIndex ??
+      (_selectedWeekOffset == 0 ? analytics.today.weekday - 1 : 0);
+
+  DateTime get selectedWeekStart =>
+      WeeklyPlanner.weekStart(_now(), offset: _selectedWeekOffset);
+  String get selectedWeekLabel => WeeklyPlanner.rangeLabel(selectedWeekStart);
 
   ProgressRange get progressRange => _progressRange;
 
@@ -110,7 +253,95 @@ class StrideState extends ChangeNotifier {
 
   List<WorkoutSession> get sessions => List.unmodifiable(_sessions);
 
-  List<PlannedSession> get weekSessions => List.unmodifiable(_weekSessions);
+  List<PlannedSession> get weekSessions {
+    final data = analytics;
+    final start = selectedWeekStart;
+    final records = WeeklyPlanner.recordsForWeek(data, start);
+    final days = const WeeklyPlanner().suggestedDays(
+      analytics: data,
+      start: start,
+      weeklyTarget: _weeklyTargetSessions,
+    );
+    final next = days.isEmpty ? null : suggestedRecommendation;
+    final rows = <PlannedSession>[];
+    const weekdays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    for (var i = 0; i < 7; i++) {
+      final date = start.add(Duration(days: i));
+      final workouts = records.where(
+        (session) => WorkoutAnalytics.dayKey(session.recordedAt) == date,
+      );
+      for (final workout in workouts) {
+        rows.add(
+          PlannedSession(
+            id: 'record:${workout.id}',
+            dayShort: weekdays[i],
+            dateNumber: '${date.day}',
+            date: date,
+            title: workout.title,
+            meta:
+                '${formatDuration(WorkoutAnalytics.activeSeconds(workout))} min · ${formatDistanceWithUnit(workout.distanceKm)}',
+            status: PlanSessionStatus.done,
+            accentColor: AppColors.primary,
+            activity: workout.activity,
+            targetType: TargetType.time,
+            targetValue: WorkoutAnalytics.activeSeconds(workout) / 60.0,
+            reminderEnabled: false,
+          ),
+        );
+      }
+      if (workouts.isNotEmpty ||
+          date.isBefore(data.today) ||
+          _selectedWeekOffset != 0) {
+        continue;
+      }
+      final id = 'suggestion:${date.toIso8601String()}';
+      if (days.contains(date) && next != null && !next.isRestDay) {
+        final first = date == days.first;
+        final target = next.targetType == TargetType.time
+            ? '${formatDuration((next.targetValue * 60).round())} min'
+            : formatDistanceWithUnit(next.targetValue);
+        rows.add(
+          PlannedSession(
+            id: id,
+            dayShort: weekdays[i],
+            dateNumber: '${date.day}',
+            date: date,
+            title: first ? next.title : 'Provisional workout',
+            meta: first
+                ? '$target · ${next.activity.label}'
+                : 'Reassessed after your next workout',
+            status: date == data.today
+                ? PlanSessionStatus.today
+                : PlanSessionStatus.upcoming,
+            accentColor: next.isRecovery ? AppColors.orange : AppColors.primary,
+            activity: next.activity,
+            targetType: next.targetType,
+            targetValue: next.targetValue,
+            reminderEnabled:
+                _settings.remindersEnabled && !_mutedCalendarDays.contains(id),
+          ),
+        );
+      } else {
+        rows.add(
+          PlannedSession(
+            id: 'rest:${date.toIso8601String()}',
+            dayShort: weekdays[i],
+            dateNumber: '${date.day}',
+            date: date,
+            title: 'Suggested rest day',
+            meta: 'No workout scheduled',
+            status: PlanSessionStatus.rest,
+            accentColor: AppColors.slate400,
+            activity: _profile.preferredActivity,
+            targetType: TargetType.time,
+            targetValue: 0,
+            reminderEnabled: false,
+          ),
+        );
+      }
+    }
+    return List.unmodifiable(rows);
+  }
 
   WorkoutSession? get lastSession => _sessions.isEmpty ? null : _sessions.first;
 
@@ -133,6 +364,8 @@ class StrideState extends ChangeNotifier {
       goal: _profile.goal,
       preferredActivity: _profile.preferredActivity,
       recentSessions: _sessions,
+      fitnessLevel: _profile.fitnessLevel,
+      now: _now(),
     );
   }
 
@@ -148,8 +381,12 @@ class StrideState extends ChangeNotifier {
       dayShort: 'NEXT',
       dateNumber: '',
       title: plan.title,
-      meta: '$targetLabel · ${plan.activity.label}',
-      status: PlanSessionStatus.upcoming,
+      meta: plan.isRestDay
+          ? 'Weekly budget reached'
+          : '$targetLabel · ${plan.activity.label}',
+      status: plan.isRestDay
+          ? PlanSessionStatus.rest
+          : PlanSessionStatus.upcoming,
       accentColor: plan.isRecovery ? AppColors.orange : AppColors.primary,
       activity: plan.activity,
       targetType: plan.targetType,
@@ -157,76 +394,47 @@ class StrideState extends ChangeNotifier {
     );
   }
 
-  // Existing progress analytics.
-  // These will be replaced in the analytics phase.
-  int get completedSessionsThisWeek {
-    final base = _weekSessions
-        .where((s) => s.status == PlanSessionStatus.done)
-        .length;
+  List<WorkoutSession> get weeklySessions =>
+      analytics.forRange(ProgressRange.week);
 
-    final extra = max(0, _sessions.length - 4);
+  int get completedSessionsThisWeek =>
+      WorkoutAnalytics.recordedCount(weeklySessions);
 
-    return min(_weeklyTargetSessions, base + 1 + extra);
-  }
+  double get weeklyGoalRatio =>
+      (completedSessionsThisWeek / _weeklyTargetSessions)
+          .clamp(0.0, 1.0)
+          .toDouble();
 
-  double get weeklyGoalRatio {
-    if (_weeklyTargetSessions == 0) return 0;
+  double get weeklyDistanceKm => WorkoutAnalytics.totalDistance(weeklySessions);
 
-    return (completedSessionsThisWeek / _weeklyTargetSessions)
-        .clamp(0.0, 1.0)
-        .toDouble();
-  }
+  int get weeklyMinutes =>
+      (WorkoutAnalytics.totalSeconds(weeklySessions) / 60).round();
 
-  double get weeklyDistanceKm {
-    final recent = _sessions.take(3);
+  int? get weeklyAvgPaceSecPerKm =>
+      WorkoutAnalytics.averagePace(weeklySessions);
 
-    if (recent.isEmpty) return 0;
+  double get totalDistanceKm =>
+      WorkoutAnalytics.totalDistance(analytics.sessions);
 
-    return recent.fold<double>(0, (sum, s) => sum + s.distanceKm);
-  }
-
-  int get weeklyMinutes {
-    final recent = _sessions.take(3);
-
-    if (recent.isEmpty) return 0;
-
-    return (recent.fold<int>(0, (sum, s) => sum + s.durationSeconds) / 60)
-        .round();
-  }
-
-  int get weeklyAvgPaceSecPerKm {
-    final recent = _sessions.take(3).toList();
-
-    if (recent.isEmpty) {
-      return _profile.preferredActivity.defaultPaceSecPerKm;
-    }
-
-    final totalDist = recent.fold<double>(0, (sum, s) => sum + s.distanceKm);
-
-    final totalSec = recent.fold<int>(0, (sum, s) => sum + s.durationSeconds);
-
-    if (totalDist <= 0.01) return 402;
-
-    return (totalSec / totalDist).round();
-  }
-
-  double get totalDistanceKm {
-    return _sessions.fold<double>(0, (sum, s) => sum + s.distanceKm);
-  }
-
-  int get totalDurationSeconds {
-    return _sessions.fold<int>(0, (sum, s) => sum + s.durationSeconds);
-  }
+  int get totalDurationSeconds =>
+      WorkoutAnalytics.totalSeconds(analytics.sessions);
 
   // Achievements
   List<BadgeItem> get badges {
-    final hasRun = _sessions.isNotEmpty;
+    final rows = analytics.sessions;
+    final recorded = WorkoutAnalytics.recordedCount(rows);
+    final longest = analytics.longestStreak;
+    final hasRun = recorded > 0;
 
-    final has5k = _sessions.any((s) => s.distanceKm >= 5.0);
+    final has5k = rows.any(
+      (s) =>
+          WorkoutAnalytics.activeSeconds(s) > 0 &&
+          WorkoutAnalytics.distance(s) >= 5.0,
+    );
 
-    final streakDone = _streakDays >= 7;
+    final streakDone = longest >= 7;
 
-    final tenSessions = _sessions.length >= 10;
+    final tenSessions = recorded >= 10;
 
     return [
       BadgeItem(
@@ -250,9 +458,7 @@ class StrideState extends ChangeNotifier {
       BadgeItem(
         id: 'streak_7',
         title: '7-Day Streak',
-        subtitle: streakDone
-            ? 'Unlocked'
-            : '${max(1, 7 - _streakDays)} days to go',
+        subtitle: streakDone ? 'Unlocked' : '${max(1, 7 - longest)} days to go',
         unlocked: streakDone,
         color: AppColors.primary,
         softColor: AppColors.primarySoft,
@@ -261,9 +467,7 @@ class StrideState extends ChangeNotifier {
       BadgeItem(
         id: 'ten_club',
         title: '10 Sessions',
-        subtitle: tenSessions
-            ? 'Unlocked'
-            : '${max(1, 10 - _sessions.length)} left',
+        subtitle: tenSessions ? 'Unlocked' : '${max(1, 10 - recorded)} left',
         unlocked: tenSessions,
         color: AppColors.blue,
         softColor: AppColors.blueSoft,
@@ -395,89 +599,7 @@ class StrideState extends ChangeNotifier {
       ),
     ];
 
-    _weekSessions = _buildPlanForGoal(_profile.goal);
-
     _selectedSummarySessionId = _sessions.first.id;
-  }
-
-  // Existing weekly plan template.
-  // Dynamic calendar will be implemented later.
-  List<PlannedSession> _buildPlanForGoal(TrainingGoal goal) {
-    final firstTitle = switch (goal) {
-      TrainingGoal.stamina => 'Steady stamina jog',
-      TrainingGoal.endurance => 'Easy endurance jog',
-      TrainingGoal.paceSpeed => 'Speed cadence jog',
-    };
-
-    final secondTitle = switch (goal) {
-      TrainingGoal.stamina => 'Aerobic builder',
-      TrainingGoal.endurance => 'Progressive jog',
-      TrainingGoal.paceSpeed => 'Fartlek bursts',
-    };
-
-    return [
-      PlannedSession(
-        id: 'p1',
-        dayShort: 'MON',
-        dateNumber: '24',
-        title: firstTitle,
-        meta: '33 min · 4.5 km',
-        status: PlanSessionStatus.done,
-        accentColor: AppColors.primary,
-        activity: ActivityType.jog,
-        targetType: TargetType.time,
-        targetValue: 33,
-      ),
-      PlannedSession(
-        id: 'p2',
-        dayShort: 'TUE',
-        dateNumber: '25',
-        title: secondTitle,
-        meta: '36 min · ~5.0 km',
-        status: PlanSessionStatus.today,
-        accentColor: AppColors.orange,
-        activity: ActivityType.jog,
-        targetType: TargetType.time,
-        targetValue: 36,
-      ),
-      const PlannedSession(
-        id: 'p3',
-        dayShort: 'WED',
-        dateNumber: '26',
-        title: 'Recovery day',
-        meta: 'Rest & mobility',
-        status: PlanSessionStatus.rest,
-        accentColor: AppColors.slate400,
-        activity: ActivityType.briskWalk,
-        targetType: TargetType.time,
-        targetValue: 15,
-        reminderEnabled: false,
-      ),
-      const PlannedSession(
-        id: 'p4',
-        dayShort: 'THU',
-        dateNumber: '27',
-        title: 'Tempo intervals',
-        meta: '28 min · 5 intervals',
-        status: PlanSessionStatus.upcoming,
-        accentColor: AppColors.blue,
-        activity: ActivityType.run,
-        targetType: TargetType.time,
-        targetValue: 28,
-      ),
-      const PlannedSession(
-        id: 'p5',
-        dayShort: 'SAT',
-        dateNumber: '29',
-        title: 'Long easy run',
-        meta: '45 min · ~6.2 km',
-        status: PlanSessionStatus.upcoming,
-        accentColor: AppColors.primary,
-        activity: ActivityType.jog,
-        targetType: TargetType.time,
-        targetValue: 45,
-      ),
-    ];
   }
 
   // Navigation
@@ -501,6 +623,8 @@ class StrideState extends ChangeNotifier {
     final activityChanged =
         preferredActivity != null &&
         preferredActivity != _profile.preferredActivity;
+    final fitnessChanged =
+        fitnessLevel != null && fitnessLevel != _profile.fitnessLevel;
 
     _profile = _profile.copyWith(
       name: name,
@@ -511,15 +635,16 @@ class StrideState extends ChangeNotifier {
       heightCm: heightCm,
     );
 
-    if (preferredActivity != null) {
-      _setupActivity = preferredActivity;
+    if (activityChanged) {
+      _setupActivity = _profile.preferredActivity;
     }
 
-    if (activityChanged) {
+    if (activityChanged || fitnessChanged) {
       _acceptedRecommendation = null;
       _setupRecommendation = null;
     }
 
+    _persistPreferences();
     notifyListeners();
   }
 
@@ -529,8 +654,7 @@ class StrideState extends ChangeNotifier {
     _acceptedRecommendation = null;
     _setupRecommendation = null;
 
-    _weekSessions = _buildPlanForGoal(goal);
-
+    _persistPreferences();
     notifyListeners();
   }
 
@@ -600,7 +724,9 @@ class StrideState extends ChangeNotifier {
   }
 
   void loadSuggestedIntoSetup() {
-    _applyRecommendation(suggestedRecommendation);
+    final plan = suggestedRecommendation;
+    if (plan.isRestDay) return;
+    _applyRecommendation(plan);
 
     _currentTab = 2;
 
@@ -608,32 +734,35 @@ class StrideState extends ChangeNotifier {
   }
 
   void loadAdaptivePlanIntoSetup() {
-    _applyRecommendation(suggestedRecommendation);
+    final plan = suggestedRecommendation;
+    if (plan.isRestDay) return;
+    _applyRecommendation(plan);
 
     _currentTab = 2;
 
     notifyListeners();
   }
 
-  void loadPlannedIntoSetup(PlannedSession plan) {
-    _setupRecommendation = null;
-
-    _setupActivity = plan.activity;
-    _setupTargetType = plan.targetType;
-
-    _setupTargetValue =
-        plan.targetType == TargetType.distance &&
-            _settings.distanceUnit == DistanceUnit.miles
-        ? plan.targetValue / 1.609344
-        : plan.targetValue;
-
+  bool loadPlannedIntoSetup(PlannedSession plan) {
+    // Only today's live suggestion is actionable. Recheck its identity
+    // in case history, profile or date changed after the screen was built.
+    final canStart = weekSessions.any(
+      (row) =>
+          row.id == plan.id &&
+          row.status == PlanSessionStatus.today &&
+          row.date == analytics.today,
+    );
+    final recommendation = suggestedRecommendation;
+    if (!canStart || recommendation.isRestDay) return false;
+    _applyRecommendation(recommendation);
     _currentTab = 2;
-
     notifyListeners();
+    return true;
   }
 
   void acceptNextPlan() {
     final plan = suggestedRecommendation;
+    if (plan.isRestDay) return;
 
     _acceptedRecommendation = plan;
 
@@ -641,6 +770,7 @@ class StrideState extends ChangeNotifier {
 
     _currentTab = 0;
 
+    _persistPreferences();
     notifyListeners();
   }
 
@@ -666,6 +796,7 @@ class StrideState extends ChangeNotifier {
   // Calendar
   void setWeekOffset(int delta) {
     _selectedWeekOffset = (_selectedWeekOffset + delta).clamp(-4, 4);
+    _selectedDayIndex = null;
 
     notifyListeners();
   }
@@ -677,14 +808,16 @@ class StrideState extends ChangeNotifier {
   }
 
   void toggleSessionReminder(String planId) {
-    _weekSessions = _weekSessions.map((s) {
-      if (s.id == planId) {
-        return s.copyWith(reminderEnabled: !s.reminderEnabled);
-      }
-
-      return s;
-    }).toList();
-
+    if (!_settings.remindersEnabled ||
+        !weekSessions.any(
+          (row) =>
+              row.id == planId &&
+              (row.status == PlanSessionStatus.today ||
+                  row.status == PlanSessionStatus.upcoming),
+        )) {
+      return;
+    }
+    if (!_mutedCalendarDays.add(planId)) _mutedCalendarDays.remove(planId);
     notifyListeners();
   }
 
@@ -724,6 +857,7 @@ class StrideState extends ChangeNotifier {
     notifyListeners();
 
     _persistSessions();
+    _persistPreferences();
   }
 
   // Save completed workout
@@ -738,6 +872,7 @@ class StrideState extends ChangeNotifier {
     TargetType? targetType,
     double? targetValue,
     int? plannedFastPaceSecPerKm,
+    int? observedSteps,
   }) {
     final safeSeconds = max(0, elapsedSeconds);
 
@@ -773,9 +908,23 @@ class StrideState extends ChangeNotifier {
       }
     }
 
+    final validSteps = observedSteps != null && observedSteps >= 0
+        ? observedSteps
+        : null;
+    final cadence = MotionMetrics.averageCadence(
+      steps: validSteps,
+      activeSeconds: activeSeconds,
+    );
+    final calories = MotionMetrics.estimateCalories(
+      met: activity.met,
+      weightKg: _profile.weightKg.toDouble(),
+      activeSeconds: activeSeconds,
+      distanceKm: safeDistance,
+    );
+
     final actualSplits = splits ?? const <SplitRecord>[];
 
-    final now = DateTime.now();
+    final now = _now();
 
     const months = [
       'JAN',
@@ -801,7 +950,7 @@ class StrideState extends ChangeNotifier {
         : '${activity.label} session';
 
     final session = WorkoutSession(
-      id: 's_${now.microsecondsSinceEpoch}',
+      id: 's_${now.microsecondsSinceEpoch}_${_sessions.length}',
       title: sessionTitle,
       shortDateLabel: shortDate,
       dayTimeLabel: 'Today',
@@ -810,12 +959,15 @@ class StrideState extends ChangeNotifier {
       distanceKm: safeDistance,
       durationSeconds: safeSeconds,
       avgPaceSecPerKm: avgPace,
-      steps: 0,
-      cadenceSpm: 0,
-      calories: 0,
+      steps: validSteps ?? 0,
+      stepDataAvailable: validSteps != null,
+      cadenceSpm: cadence ?? 0,
+      calories: calories ?? 0,
+      estimatedCalories: calories != null,
       splits: actualSplits,
       feel: null,
-      routeVariant: _sessions.length % 3,
+      routeVariant: 0,
+      routeName: 'Recorded GPS route',
       activeDurationSeconds: activeSeconds,
       totalElapsedSeconds: safeSeconds,
       routeSegments: routeSegments,
@@ -833,10 +985,6 @@ class StrideState extends ChangeNotifier {
 
     _selectedSummarySessionId = session.id;
 
-    // Existing streak behaviour.
-    // Will be replaced by date-based logic later.
-    _streakDays += 1;
-
     // A newly recorded workout should not
     // automatically complete an unrelated plan.
     _acceptedRecommendation = null;
@@ -845,13 +993,18 @@ class StrideState extends ChangeNotifier {
     notifyListeners();
 
     _persistSessions();
+    _persistPreferences();
 
     return session;
   }
 
-  // Load persisted workout history
+  // Load persisted real workout history.
   Future<void> loadPersistedSessions() async {
+    await flushSessionHistory();
+    if (_disposed) return;
+
     final prefs = await SharedPreferences.getInstance();
+    if (_disposed) return;
 
     final encoded = prefs.getString('stridewise_real_sessions');
 
@@ -860,80 +1013,25 @@ class StrideState extends ChangeNotifier {
     }
 
     try {
-      final list = jsonDecode(encoded) as List<dynamic>;
+      final rows = jsonDecode(encoded) as List;
 
-      final loaded = list.map((item) {
-        final json = item as Map<String, dynamic>;
+      final loaded = <WorkoutSession>[];
 
-        final activity = ActivityType.values.firstWhere(
-          (value) => value.label == json['activity'],
-          orElse: () => ActivityType.jog,
-        );
-
-        final feelLabel = json['feel'] as String?;
-
-        final feel = feelLabel == null
-            ? null
-            : SessionFeel.values.firstWhere(
-                (value) => value.label == feelLabel,
-                orElse: () => SessionFeel.justRight,
-              );
-
-        final targetTypeLabel = json['targetType'] as String?;
-
-        final targetType = targetTypeLabel == null
-            ? null
-            : TargetType.values.firstWhere(
-                (value) => value.label == targetTypeLabel,
-                orElse: () => TargetType.time,
-              );
-
-        final splitsJson = json['splits'] as List<dynamic>? ?? const [];
-
-        final splits = splitsJson.map((item) {
-          final split = item as Map<String, dynamic>;
-
-          return SplitRecord(
-            label: split['label'] as String,
-            paceSecPerKm: (split['pace'] as num?)?.toInt(),
-            relativeSpeed: (split['relativeSpeed'] as num?)?.toDouble() ?? 0.75,
-            isFastest: split['isFastest'] as bool? ?? false,
-            distanceMeters:
-                (split['distanceMeters'] as num?)?.toDouble() ?? 1000,
-            durationSeconds: (split['durationSeconds'] as num?)?.toInt(),
-            isComplete: split['isComplete'] as bool? ?? true,
+      for (final item in rows) {
+        try {
+          final session = WorkoutSession.fromJson(
+            Map<String, dynamic>.from(item as Map),
           );
-        }).toList();
 
-        return WorkoutSession(
-          id: json['id'] as String,
-          title: json['title'] as String? ?? '${activity.label} session',
-          shortDateLabel: json['date'] as String? ?? '',
-          dayTimeLabel: 'Saved',
-          recordedAt:
-              DateTime.tryParse(json['date'] as String? ?? '') ??
-              DateTime.now(),
-          activity: activity,
-          distanceKm: (json['distanceKm'] as num).toDouble(),
-          durationSeconds: (json['durationSeconds'] as num).toInt(),
-          avgPaceSecPerKm: (json['avgPaceSecPerKm'] as num?)?.toInt(),
-          steps: (json['steps'] as num?)?.toInt() ?? 0,
-          cadenceSpm: (json['cadenceSpm'] as num?)?.toInt() ?? 0,
-          calories: (json['calories'] as num?)?.toInt() ?? 0,
-          splits: splits,
-          feel: feel,
-          feedbackSubmitted: json['feedbackSubmitted'] as bool? ?? false,
-          isDemo: false,
-          activeDurationSeconds: (json['activeDurationSeconds'] as num?)
-              ?.toInt(),
-          trackingQuality: json['trackingQuality'] as String? ?? 'unknown',
-          targetType: targetType,
-          targetValue: (json['targetValue'] as num?)?.toDouble(),
-          completionRatio: (json['completionRatio'] as num?)?.toDouble(),
-          plannedFastPaceSecPerKm: (json['plannedFastPaceSecPerKm'] as num?)
-              ?.toInt(),
-        );
-      }).toList();
+          if (!session.isDemo) {
+            loaded.add(session);
+          }
+        } catch (error) {
+          // A damaged workout should not prevent
+          // other valid workouts from loading.
+          debugPrint('StrideWise skipped invalid workout: $error');
+        }
+      }
 
       loaded.sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
 
@@ -942,24 +1040,47 @@ class StrideState extends ChangeNotifier {
       _selectedSummarySessionId = loaded.isEmpty ? null : loaded.first.id;
 
       _acceptedRecommendation = null;
+      _setupRecommendation = null;
 
       notifyListeners();
-    } catch (_) {
-      // Keep the application usable if saved
-      // workout data cannot be decoded.
+    } catch (error) {
+      debugPrint('StrideWise could not read history: $error');
     }
   }
 
-  // Persist real workout history
-  Future<void> _persistSessions() async {
-    final prefs = await SharedPreferences.getInstance();
+  Future<void> _pendingSessionWrite = Future<void>.value();
 
-    final realSessions = _sessions.where((session) => !session.isDemo).toList();
+  /// Allows tests to wait for queued storage writes.
+  Future<void> flushSessionHistory() => _pendingSessionWrite;
 
-    await prefs.setString(
-      'stridewise_real_sessions',
-      jsonEncode(realSessions.map((session) => session.toJson()).toList()),
+  // Serialise storage writes so a newer feedback
+  // update cannot be overwritten by an older write.
+  Future<void> _persistSessions() {
+    final encoded = jsonEncode(
+      _sessions
+          .where((session) => !session.isDemo)
+          .map((session) => session.toJson())
+          .toList(),
     );
+
+    _pendingSessionWrite = _pendingSessionWrite.then<void>((_) async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+
+        final saved = await prefs.setString(
+          'stridewise_real_sessions',
+          encoded,
+        );
+
+        if (!saved) {
+          debugPrint('StrideWise history write failed.');
+        }
+      } catch (error) {
+        debugPrint('StrideWise history write failed: $error');
+      }
+    });
+
+    return _pendingSessionWrite;
   }
 
   // Settings
@@ -968,12 +1089,15 @@ class StrideState extends ChangeNotifier {
 
     _setupVoice = _settings.voiceEnabled;
 
+    _persistPreferences();
     notifyListeners();
   }
 
   void setVoiceVolume(double v) {
+    if (!v.isFinite) return;
     _settings = _settings.copyWith(voiceVolume: v.clamp(0.0, 1.0));
 
+    _persistPreferences();
     notifyListeners();
   }
 
@@ -984,12 +1108,14 @@ class StrideState extends ChangeNotifier {
 
     _setupVibration = _settings.vibrationEnabled;
 
+    _persistPreferences();
     notifyListeners();
   }
 
   void setAlertFrequency(String freq) {
     _settings = _settings.copyWith(alertFrequency: freq);
 
+    _persistPreferences();
     notifyListeners();
   }
 
@@ -1009,6 +1135,7 @@ class StrideState extends ChangeNotifier {
 
     _settings = _settings.copyWith(distanceUnit: unit);
 
+    _persistPreferences();
     notifyListeners();
   }
 
@@ -1017,12 +1144,14 @@ class StrideState extends ChangeNotifier {
       remindersEnabled: !_settings.remindersEnabled,
     );
 
+    _persistPreferences();
     notifyListeners();
   }
 
   void setReminderTime(TimeOfDay time) {
     _settings = _settings.copyWith(reminderTime: time);
 
+    _persistPreferences();
     notifyListeners();
   }
 
@@ -1030,9 +1159,9 @@ class StrideState extends ChangeNotifier {
   String exportDataJson() {
     return const JsonEncoder.withIndent('  ').convert({
       'app': 'StrideWise',
-      'exportedAt': DateTime.now().toIso8601String(),
+      'exportedAt': _now().toIso8601String(),
       'profile': _profile.toJson(),
-      'streakDays': _streakDays,
+      'streakDays': streakDays,
       'sessions': _sessions.map((s) => s.toJson()).toList(),
     });
   }
@@ -1042,22 +1171,16 @@ class StrideState extends ChangeNotifier {
     _setupRecommendation = null;
 
     _sessions = [];
-    _streakDays = 0;
     _selectedSummarySessionId = null;
 
-    _weekSessions = _buildPlanForGoal(_profile.goal)
-        .map(
-          (s) => s.status == PlanSessionStatus.done
-              ? s.copyWith(status: PlanSessionStatus.today)
-              : s,
-        )
-        .toList();
+    _mutedCalendarDays.clear();
 
     notifyListeners();
 
     // Save an empty history so deleted workouts
     // are not restored after application restart.
     _persistSessions();
+    _persistPreferences();
   }
 
   // Formatting helpers

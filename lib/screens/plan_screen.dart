@@ -15,26 +15,6 @@ class PlanScreen extends StatelessWidget {
   final VoidCallback onStartSession;
   final VoidCallback onChangeGoal;
 
-  String _weekRangeLabel(int offset) {
-    final baseStart = DateTime(2026, 6, 24).add(Duration(days: offset * 7));
-    final baseEnd = baseStart.add(const Duration(days: 6));
-    const months = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    return '${baseStart.day}–${baseEnd.day} ${months[baseEnd.month - 1]}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = StrideScope.of(context);
@@ -42,13 +22,27 @@ class PlanScreen extends StatelessWidget {
     final doneCount = sessions
         .where((s) => s.status == PlanSessionStatus.done)
         .length;
-    final workoutTotal = sessions
-        .where((s) => s.status != PlanSessionStatus.rest)
+    final workoutTotal = state.weeklyTargetSessions;
+    final ratio = (doneCount / workoutTotal).clamp(0.0, 1.0).toDouble();
+    final pct = (ratio * 100).round();
+    final start = state.selectedWeekStart;
+    final selectedDate = start.add(Duration(days: state.selectedDayIndex));
+    final selectedRows = sessions
+        .where((row) => row.date == selectedDate)
+        .toList();
+    final selectedText = selectedRows.isEmpty
+        ? 'No workout recorded or planned'
+        : selectedRows.length > 1
+        ? '${selectedRows.length} recorded workouts'
+        : selectedRows.single.title;
+    final suggestions = sessions
+        .where(
+          (row) =>
+              row.status == PlanSessionStatus.today ||
+              row.status == PlanSessionStatus.upcoming,
+        )
         .length;
-    final pct = workoutTotal == 0
-        ? 0
-        : ((doneCount / workoutTotal) * 100).round();
-    final weekStartDay = 24 + (state.selectedWeekOffset * 7);
+    final isCurrentWeek = state.selectedWeekOffset == 0;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 120),
@@ -90,12 +84,15 @@ class PlanScreen extends StatelessWidget {
                 icon: Icons.chevron_left_rounded,
                 onTap: () => state.setWeekOffset(-1),
               ),
-              Text(
-                _weekRangeLabel(state.selectedWeekOffset),
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
+              Expanded(
+                child: Text(
+                  state.selectedWeekLabel,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.navy,
+                  ),
                 ),
               ),
               _WeekNavBtn(
@@ -110,63 +107,77 @@ class PlanScreen extends StatelessWidget {
             children: List.generate(7, (i) {
               const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
               final active = state.selectedDayIndex == i;
-              final done = i == 0 && state.selectedWeekOffset <= 0;
-              final dateNum = ((weekStartDay + i - 1) % 30) + 1;
-              return GestureDetector(
-                onTap: () => state.selectDayIndex(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  width: 42,
-                  height: 62,
-                  decoration: BoxDecoration(
-                    color: active ? AppColors.primary : Colors.transparent,
-                    borderRadius: BorderRadius.circular(13),
-                    boxShadow: active
-                        ? [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.24),
-                              blurRadius: 15,
-                              offset: const Offset(0, 7),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        letters[i],
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: active ? Colors.white : AppColors.slate400,
+              final date = start.add(Duration(days: i));
+              final done = sessions.any(
+                (row) =>
+                    row.date == date && row.status == PlanSessionStatus.done,
+              );
+              final dateNum = date.day;
+              return Expanded(
+                child: GestureDetector(
+                  onTap: () => state.selectDayIndex(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    height: 62,
+                    decoration: BoxDecoration(
+                      color: active ? AppColors.primary : Colors.transparent,
+                      borderRadius: BorderRadius.circular(13),
+                      boxShadow: active
+                          ? [
+                              BoxShadow(
+                                color: AppColors.primary.withValues(
+                                  alpha: 0.24,
+                                ),
+                                blurRadius: 15,
+                                offset: const Offset(0, 7),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          letters[i],
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: active ? Colors.white : AppColors.slate400,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$dateNum',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: active ? Colors.white : AppColors.navy,
+                        const SizedBox(height: 2),
+                        Text(
+                          '$dateNum',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: active ? Colors.white : AppColors.navy,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        width: 4,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: active
-                              ? Colors.white
-                              : (done ? AppColors.primary : AppColors.slate300),
+                        const SizedBox(height: 4),
+                        Container(
+                          width: 4,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: active
+                                ? Colors.white
+                                : (done
+                                      ? AppColors.primary
+                                      : AppColors.slate300),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               );
             }),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${selectedDate.day}/${selectedDate.month}: $selectedText',
+            style: const TextStyle(fontSize: 12, color: AppColors.slate600),
           ),
           const SizedBox(height: 18),
           Container(
@@ -192,7 +203,7 @@ class PlanScreen extends StatelessWidget {
                         ),
                       ),
                       const Text(
-                        'sessions complete',
+                        'weekly goal',
                         style: TextStyle(
                           fontSize: 10,
                           color: AppColors.slate400,
@@ -205,7 +216,7 @@ class PlanScreen extends StatelessWidget {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(5),
                     child: LinearProgressIndicator(
-                      value: workoutTotal == 0 ? 0 : doneCount / workoutTotal,
+                      value: ratio,
                       minHeight: 6,
                       backgroundColor: AppColors.border,
                       valueColor: const AlwaysStoppedAnimation(
@@ -230,10 +241,10 @@ class PlanScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'This week',
-                  style: TextStyle(
+                  isCurrentWeek ? 'This week' : 'Selected week',
+                  style: const TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w700,
                     color: AppColors.navy,
@@ -242,7 +253,9 @@ class PlanScreen extends StatelessWidget {
               ),
               Flexible(
                 child: Text(
-                  '$workoutTotal sessions · 1 rest',
+                  isCurrentWeek
+                      ? '$suggestions suggested'
+                      : '$doneCount recorded',
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.right,
                   style: const TextStyle(
@@ -255,6 +268,24 @@ class PlanScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 11),
+          if (isCurrentWeek)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: Text(
+                'Rolling suggestions, not fixed bookings. Future workouts are reassessed from your history. Only today’s suggestion can be started here.',
+                style: TextStyle(fontSize: 11, color: AppColors.slate500),
+              ),
+            ),
+          if (sessions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                state.selectedWeekOffset > 0
+                    ? 'Future workouts are planned when the week arrives.'
+                    : 'No recorded workouts this week.',
+                style: const TextStyle(color: AppColors.slate500),
+              ),
+            ),
           ...sessions.map((s) {
             final isToday = s.status == PlanSessionStatus.today;
             final badgeBg = switch (s.status) {
@@ -272,9 +303,8 @@ class PlanScreen extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 9),
               child: GestureDetector(
                 onTap: () {
-                  if (s.status == PlanSessionStatus.today ||
-                      s.status == PlanSessionStatus.upcoming) {
-                    state.loadPlannedIntoSetup(s);
+                  if (s.status == PlanSessionStatus.today &&
+                      state.loadPlannedIntoSetup(s)) {
                     onStartSession();
                   }
                 },
@@ -372,7 +402,9 @@ class PlanScreen extends StatelessWidget {
                                     const SizedBox(width: 3),
                                   ],
                                   Text(
-                                    s.status.label,
+                                    s.status == PlanSessionStatus.done
+                                        ? 'Recorded'
+                                        : s.status.label,
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w700,
@@ -385,7 +417,8 @@ class PlanScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (s.status != PlanSessionStatus.done &&
+                      if (state.settings.remindersEnabled &&
+                          s.status != PlanSessionStatus.done &&
                           s.status != PlanSessionStatus.rest)
                         IconButton(
                           onPressed: () {
@@ -394,8 +427,8 @@ class PlanScreen extends StatelessWidget {
                               SnackBar(
                                 content: Text(
                                   s.reminderEnabled
-                                      ? 'Reminder muted for ${s.title}'
-                                      : 'Reminder enabled for ${s.title}',
+                                      ? 'Reminder preference muted (no notification scheduled)'
+                                      : 'Reminder preference enabled (no notification scheduled)',
                                 ),
                                 duration: const Duration(seconds: 2),
                               ),

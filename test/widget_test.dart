@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stridewise/main.dart';
 import 'package:stridewise/models/stride_models.dart';
 import 'package:stridewise/services/location_service.dart';
+import 'package:stridewise/services/motion_service.dart';
 import 'package:stridewise/state/stride_state.dart';
 
 /// Fake GPS provider for automated testing.
@@ -106,6 +107,14 @@ class FakeLocationService extends LocationService {
   }
 }
 
+class FakeMotionSource implements MotionSource {
+  final controller = StreamController<int>.broadcast();
+  @override
+  Future<bool> requestAccess() async => true;
+  @override
+  Stream<int> get counts => controller.stream;
+}
+
 // Helper function for tapping scrollable widgets.
 Future<void> _scrollAndTap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
@@ -184,12 +193,15 @@ void main() {
     final locationService = FakeLocationService();
 
     addTearDown(locationService.dispose);
+    final motion = FakeMotionSource();
+    addTearDown(motion.controller.close);
 
     await tester.pumpWidget(
       StrideWiseApp(
         startInShell: true,
         demoMode: true,
         locationService: locationService,
+        motionSource: motion,
       ),
     );
 
@@ -222,6 +234,10 @@ void main() {
 
     // Verify initial GPS fix.
     expect(find.text('GPS ready'), findsOneWidget);
+    motion.controller.add(1000);
+    motion.controller.add(1012);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Observed steps'), findsOneWidget);
 
     // A manual workout should not
     // automatically contain fast intervals.
@@ -281,6 +297,9 @@ void main() {
     expect(session!.distanceKm, closeTo(0.033, 0.01));
 
     expect(session.routeSegments, isNotEmpty);
+    expect(session.stepDataAvailable, isTrue);
+    expect(session.steps, 12);
+    expect(session.estimatedCalories, isTrue);
 
     // The recorded session was manual,
     // so there should be no interval target.
@@ -372,8 +391,9 @@ void main() {
 
     expect(find.text('Hi, Alex'), findsOneWidget);
 
-    // Existing demo streak.
-    expect(find.text('5 day streak'), findsOneWidget);
+    // Demo history uses its actual dates, not a seeded streak.
+    final demoState = StrideScope.read(tester.element(find.text('Hi, Alex')));
+    expect(find.text('${demoState.streakDays} day streak'), findsOneWidget);
 
     // Plan tab.
     await tester.tap(find.text('Plan'));
@@ -382,8 +402,8 @@ void main() {
 
     expect(find.text('Weekly Plan'), findsOneWidget);
 
-    // Existing weekly calendar template.
-    expect(find.text('24–30 June'), findsOneWidget);
+    // Calendar follows the current local week.
+    expect(find.text(demoState.selectedWeekLabel), findsOneWidget);
 
     // Progress tab.
     await tester.tap(find.text('Progress'));
@@ -397,6 +417,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
+    await _scrollAndTap(tester, find.text('All'));
     expect(find.text('Riverside easy run'), findsOneWidget);
 
     // Open demo session summary.

@@ -225,6 +225,90 @@ void main() {
     expect(tracking.state, TrackingState.finished);
   });
 
+  test('finish after resume without new GPS is poor', () {
+    tracking.addGpsSample(sample(latitude: 3.0, seconds: 0));
+
+    clock.advance(const Duration(seconds: 10));
+
+    tracking.addGpsSample(sample(latitude: 3.0003, seconds: 10));
+
+    tracking.pause();
+    tracking.resume();
+
+    tracking.finish();
+
+    expect(tracking.quality, TrackingQuality.poor);
+  });
+
+  test('GPS becomes poor while waiting after resume', () {
+    tracking.addGpsSample(sample(latitude: 3.0, seconds: 0));
+
+    clock.advance(const Duration(seconds: 10));
+
+    tracking.addGpsSample(sample(latitude: 3.0003, seconds: 10));
+
+    tracking.pause();
+    tracking.resume();
+
+    expect(tracking.quality, TrackingQuality.unknown);
+
+    clock.advance(const Duration(seconds: 16));
+
+    expect(tracking.quality, TrackingQuality.poor);
+    expect(tracking.currentPace, isNull);
+  });
+
+  test('recovered GPS gap remains degraded in final result', () {
+    tracking.addGpsSample(sample(latitude: 3.0, seconds: 0));
+
+    clock.advance(const Duration(seconds: 10));
+
+    tracking.addGpsSample(sample(latitude: 3.0003, seconds: 10));
+
+    tracking.pause();
+    tracking.resume();
+
+    clock.advance(const Duration(seconds: 16));
+
+    tracking.addGpsSample(sample(latitude: 3.0006, seconds: 26));
+
+    // Live accuracy has recovered.
+    expect(tracking.quality, TrackingQuality.good);
+
+    tracking.finish();
+
+    // The earlier signal gap must not be forgotten.
+    expect(tracking.quality, TrackingQuality.degraded);
+  });
+
+  test('stale GPS remains poor when finishing from pause', () {
+    tracking.addGpsSample(sample(latitude: 3.0, seconds: 0));
+
+    clock.advance(const Duration(seconds: 10));
+
+    tracking.addGpsSample(sample(latitude: 3.0003, seconds: 10));
+
+    clock.advance(const Duration(seconds: 16));
+
+    tracking.pause();
+    tracking.finish();
+
+    expect(tracking.quality, TrackingQuality.poor);
+  });
+
+  test('normal continuous GPS finishes with good quality', () {
+    tracking.addGpsSample(sample(latitude: 3.0, seconds: 0));
+
+    clock.advance(const Duration(seconds: 10));
+
+    tracking.addGpsSample(sample(latitude: 3.0003, seconds: 10));
+
+    tracking.finish();
+
+    expect(tracking.quality, TrackingQuality.good);
+    expect(tracking.distanceMeters, greaterThan(20));
+  });
+
   test('discard clears workout data', () {
     tracking.discard();
 

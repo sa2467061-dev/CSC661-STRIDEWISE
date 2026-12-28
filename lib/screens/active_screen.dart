@@ -4,13 +4,18 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart' hide ActivityType;
 import 'package:material_ui/material_ui.dart';
 
+import '../algorithms/motion_metrics.dart';
+import '../algorithms/pace_coaching_engine.dart';
 import '../models/stride_models.dart';
 import '../models/training_recommendation.dart';
 import '../models/workout_tracking_snapshot.dart';
+import '../services/coaching_service.dart';
 import '../services/location_service.dart';
+import '../services/motion_service.dart';
 import '../services/workout_tracking_service.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/recorded_route.dart';
 import '../widgets/stride_widgets.dart';
 
 class ActiveScreen extends StatefulWidget {
@@ -20,6 +25,7 @@ class ActiveScreen extends StatefulWidget {
     required this.onDiscard,
     this.locationService,
     this.trackingService,
+    this.motionSource,
   });
 
   final VoidCallback onFinish;
@@ -29,6 +35,7 @@ class ActiveScreen extends StatefulWidget {
   final LocationService? locationService;
 
   final WorkoutTrackingService? trackingService;
+  final MotionSource? motionSource;
 
   @override
   State<ActiveScreen> createState() => _ActiveScreenState();
@@ -42,6 +49,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
   late final LocationService _locationService;
 
   late final WorkoutTrackingService _trackingService;
+  late final MotionService _motionService;
 
   late final TrainingRecommendation? _plannedWorkout;
 
@@ -67,7 +75,11 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
   Timer? _toastTimer;
 
-  String _lastIntervalPhase = 'STEADY';
+  late final CoachingService _coachingService;
+
+  late final PaceCoachingEngine _coachingEngine;
+
+  bool _coachingWasReliable = false;
 
   @override
   void initState() {
@@ -76,6 +88,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
     _locationService = widget.locationService ?? LocationService();
 
     _trackingService = widget.trackingService ?? WorkoutTrackingService();
+    _motionService = MotionService(source: widget.motionSource ?? AndroidMotionSource());
 
     final state = StrideScope.read(context);
 
@@ -95,38 +108,36 @@ class _ActiveScreenState extends State<ActiveScreen> {
     // through the Setup Screen.
     _plannedWorkout = state.setupRecommendation;
 
+    _coachingService = CoachingService();
+
+    _coachingEngine = PaceCoachingEngine(
+      alertFrequency: state.settings.alertFrequency,
+    );
+
+    unawaited(
+      _coachingService.configure(
+        voiceEnabled: _voice,
+        volume: state.settings.voiceVolume,
+      ),
+    );
+
     _trackingService.start();
-
-    _lastIntervalPhase = _intervalInfo.$1;
-
-    _showCue('Acquiring GPS — keep this screen open');
 
     // Refresh UI without artificially increasing
     // the actual workout duration.
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || _sessionEnded) return;
+      if (!mounted || _sessionEnded) {
+        return;
+      }
 
       if (_trackingService.state != TrackingState.recording) {
         return;
       }
 
-      final currentPhase = _intervalInfo.$1;
+      // Refresh elapsed time and metrics.
+      setState(() {});
 
-      final phaseChanged = currentPhase != _lastIntervalPhase;
-
-      setState(() {
-        _lastIntervalPhase = currentPhase;
-      });
-
-      if (phaseChanged) {
-        if (_vibrate) {
-          HapticFeedback.heavyImpact();
-        }
-
-        if (_voice) {
-          _showCue('Interval cue: $currentPhase');
-        }
-      }
+      _evaluateCoaching();
     });
 
     _beginGpsTracking();
@@ -204,9 +215,9 @@ class _ActiveScreenState extends State<ActiveScreen> {
         _trackingService.addPosition(initialFix);
 
         _gpsMessage = 'GPS ready';
-
-        _lastIntervalPhase = _intervalInfo.$1;
       });
+
+      unawaited(_motionService.start());
 
       await _positionSubscription?.cancel();
 
@@ -230,6 +241,10 @@ class _ActiveScreenState extends State<ActiveScreen> {
               TrackingQuality.unknown => 'Acquiring GPS',
             };
           });
+
+          if (_trackingService.quality != TrackingQuality.good) {
+            _suspendCoaching();
+          }
         },
 
         onError: (Object error) {
@@ -240,6 +255,8 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
             _gpsMessage = 'GPS stream interrupted';
           });
+
+          _suspendCoaching();
         },
 
         onDone: () {
@@ -250,6 +267,8 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
             _gpsMessage = 'GPS stream closed';
           });
+
+          _suspendCoaching();
         },
       );
     } catch (_) {
@@ -260,11 +279,123 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
         _trackingService.error();
       });
+
+      _suspendCoaching();
     }
   }
 
-  // Visual coaching.
-  // Actual text-to-speech will be connected in Phase 3.
+  /// Called by the one-second workout timer.
+  void _evaluateCoaching() {
+    if (!mounted || _sessionEnded) {
+      return;
+    }
+
+    final elapsedSeconds = _elapsedSeconds;
+
+    final gpsReliable = _trackingService.quality == TrackingQuality.good;
+
+    final phase = _plannedWorkout?.phaseAt(elapsedSeconds);
+
+    final phaseIndex = phase == null
+        ? null
+        : _plannedWorkout!.phases.indexOf(phase);
+
+    final cue = _coachingEngine.evaluate(
+      elapsedSeconds: elapsedSeconds,
+
+      recording: _trackingService.state == TrackingState.recording,
+
+      gpsReliable: gpsReliable,
+
+      paceFresh: _trackingService.hasFreshPaceSample,
+
+      distanceKm: _distanceKm,
+
+      currentPaceSecPerKm: _currentPaceSecPerKm,
+
+      targetPaceSecPerKm: phase?.targetPaceSecPerKm,
+
+      phaseIndex: phaseIndex,
+
+      phaseLabel: phase?.label,
+
+      targetReached: _intervalInfo.$1 == 'TARGET REACHED',
+    );
+
+    if (!gpsReliable) {
+      _suspendCoaching();
+      return;
+    }
+
+    _coachingWasReliable = true;
+
+    if (cue == null) {
+      return;
+    }
+
+    _deliverCue(cue);
+  }
+
+  /// Format a progress update using actual
+  /// distance and duration.
+  String _progressMessage() {
+    final distance = _targetUnit == DistanceUnit.kilometres
+        ? _distanceKm
+        : _distanceKm / 1.609344;
+
+    final distanceUnit = _targetUnit == DistanceUnit.kilometres
+        ? 'kilometres'
+        : 'miles';
+
+    final minutes = _elapsedSeconds ~/ 60;
+    final seconds = _elapsedSeconds % 60;
+
+    return 'Distance ${distance.toStringAsFixed(2)} '
+        '$distanceUnit. '
+        'Elapsed time $minutes minutes '
+        'and $seconds seconds.';
+  }
+
+  void _deliverCue(CoachingCue cue) {
+    if (!mounted ||
+        _sessionEnded ||
+        _trackingService.state != TrackingState.recording ||
+        _trackingService.quality != TrackingQuality.good) {
+      return;
+    }
+
+    final message = cue.kind == CoachingCueKind.progress
+        ? _progressMessage()
+        : cue.message;
+
+    // Haptics work independently of voice.
+    if (_vibrate) {
+      switch (cue.kind) {
+        case CoachingCueKind.phase:
+        case CoachingCueKind.targetReached:
+          unawaited(HapticFeedback.heavyImpact());
+          break;
+
+        case CoachingCueKind.tooFast:
+        case CoachingCueKind.tooSlow:
+          unawaited(HapticFeedback.mediumImpact());
+          break;
+
+        case CoachingCueKind.progress:
+          unawaited(HapticFeedback.lightImpact());
+          break;
+      }
+    }
+
+    if (_voice) {
+      _showCue(message);
+
+      unawaited(_coachingService.speak(message));
+    }
+  }
+
+  // Visual fallback remains available if the
+  // native speech engine is unavailable.
   void _showCue(String message) {
     if (!_voice || !mounted || _sessionEnded) {
       return;
@@ -283,6 +414,35 @@ class _ActiveScreenState extends State<ActiveScreen> {
         });
       }
     });
+  }
+
+  /// Suspend coaching when GPS is unreliable.
+  void _suspendCoaching() {
+    _coachingEngine.interrupt();
+
+    if (!_coachingWasReliable) {
+      return;
+    }
+
+    _stopCoaching();
+
+    if (mounted && !_sessionEnded) {
+      setState(() {
+        _coachToast = null;
+      });
+    }
+  }
+
+  /// Stop queued speech and reset any ongoing
+  /// pace-deviation assessment.
+  void _stopCoaching() {
+    _coachingEngine.interrupt();
+
+    _coachingWasReliable = false;
+
+    _toastTimer?.cancel();
+
+    unawaited(_coachingService.stop());
   }
 
   // Return the actual training phase from
@@ -459,6 +619,9 @@ class _ActiveScreenState extends State<ActiveScreen> {
     }
 
     _trackingService.pause();
+    _motionService.pause();
+
+    _stopCoaching();
 
     _toastTimer?.cancel();
 
@@ -613,6 +776,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
     // finished or discarded.
     if (mounted && !_sessionEnded) {
       _trackingService.resume();
+      _motionService.resume();
 
       setState(() {
         _sheetOpen = false;
@@ -638,6 +802,9 @@ class _ActiveScreenState extends State<ActiveScreen> {
     }
 
     _sessionEnded = true;
+
+    unawaited(_motionService.close());
+    _stopCoaching();
 
     _timer?.cancel();
 
@@ -675,6 +842,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
       targetType: _targetType,
       targetValue: savedTargetValue,
       plannedFastPaceSecPerKm: _plannedWorkout?.fastPaceSecPerKm,
+      observedSteps: _motionService.observedSteps,
     );
 
     widget.onFinish();
@@ -685,6 +853,9 @@ class _ActiveScreenState extends State<ActiveScreen> {
     if (_sessionEnded) return;
 
     _sessionEnded = true;
+
+    unawaited(_motionService.close());
+    _stopCoaching();
 
     _timer?.cancel();
 
@@ -701,6 +872,9 @@ class _ActiveScreenState extends State<ActiveScreen> {
   @override
   void dispose() {
     _sessionEnded = true;
+
+    unawaited(_motionService.close());
+    _stopCoaching();
 
     _timer?.cancel();
 
@@ -721,6 +895,14 @@ class _ActiveScreenState extends State<ActiveScreen> {
   Widget build(BuildContext context) {
     final state = StrideScope.of(context);
 
+    final steps = _motionService.observedSteps;
+    final cadence = MotionMetrics.averageCadence(steps: steps, activeSeconds: _elapsedSeconds);
+    final calories = MotionMetrics.estimateCalories(
+      met: _activity.met,
+      weightKg: state.profile.weightKg.toDouble(),
+      activeSeconds: _elapsedSeconds,
+      distanceKm: _distanceKm,
+    );
     final progress = _targetProgress;
 
     final pct = (progress * 100).round();
@@ -819,16 +1001,14 @@ class _ActiveScreenState extends State<ActiveScreen> {
               ),
             ),
 
-            // Existing route preview.
-            // Actual route visualisation will
-            // be implemented in Phase 4.
+            // Actual recorded GPS route.
             Stack(
               children: [
-                RouteMap(
-                  height: 245,
+                RecordedRoute(
+                  height: 185,
                   borderRadius: 0,
-                  progress: progress,
-                  label: '${_activity.label} · Route preview',
+                  segments: _trackingService.routeSegments,
+                  live: true,
                 ),
 
                 if (_coachToast != null)
@@ -992,6 +1172,21 @@ class _ActiveScreenState extends State<ActiveScreen> {
                       ],
                     ),
 
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        _LiveMetric(value: steps?.toString() ?? '--', label: 'Observed steps'),
+                        const _MetricDivider(),
+                        _LiveMetric(value: cadence?.toString() ?? '--', label: 'Avg spm (est.)'),
+                        const _MetricDivider(),
+                        _LiveMetric(value: calories == null ? '--' : '~$calories', label: 'Est. kcal'),
+                      ],
+                    ),
+                    if (_motionService.unavailable)
+                      const Text('Step sensor unavailable; recorded steps may be incomplete.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 10, color: AppColors.slate400),
+                      ),
                     const Spacer(),
 
                     // Workout controls
@@ -1015,6 +1210,8 @@ class _ActiveScreenState extends State<ActiveScreen> {
                             if (!_voice) {
                               _toastTimer?.cancel();
                             }
+
+                            unawaited(_coachingService.setEnabled(_voice));
                           },
                         ),
 

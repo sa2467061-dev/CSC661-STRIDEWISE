@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../algorithms/workout_analytics.dart';
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/recorded_route.dart';
 import '../widgets/stride_widgets.dart';
 
 class ProgressScreen extends StatelessWidget {
@@ -109,19 +111,12 @@ class ProgressScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = StrideScope.of(context);
     final isProgressTab = state.progressSubTab == 0;
-    final sessions = state.sessions;
-
-    final rangeBars = switch (state.progressRange) {
-      ProgressRange.week => [0.44, 0.61, 0.53, 0.76, 0.68, 0.94, 0.56],
-      ProgressRange.month => [0.50, 0.68, 0.62, 0.84, 0.72, 0.96, 0.66],
-      ProgressRange.all => [0.38, 0.52, 0.64, 0.70, 0.82, 0.91, 0.78],
-    };
-
-    final pacePoints = switch (state.progressRange) {
-      ProgressRange.week => [0.76, 0.68, 0.72, 0.52, 0.58, 0.34, 0.24],
-      ProgressRange.month => [0.82, 0.71, 0.74, 0.49, 0.55, 0.31, 0.20],
-      ProgressRange.all => [0.90, 0.80, 0.71, 0.60, 0.48, 0.36, 0.22],
-    };
+    final analytics = state.analytics;
+    final sessions = analytics.forRange(state.progressRange);
+    final buckets = analytics.buckets(state.progressRange);
+    final averagePace = WorkoutAnalytics.averagePace(sessions);
+    final totalDistance = WorkoutAnalytics.totalDistance(sessions);
+    final totalSeconds = WorkoutAnalytics.totalSeconds(sessions);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 120),
@@ -177,212 +172,51 @@ class ProgressScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          StrideSegmented<ProgressRange>(
+            options: ProgressRange.values,
+            value: state.progressRange,
+            labelBuilder: (r) => r.label,
+            onChanged: state.setProgressRange,
+          ),
+          const SizedBox(height: 13),
           if (isProgressTab) ...[
-            StrideSegmented<ProgressRange>(
-              options: ProgressRange.values,
-              value: state.progressRange,
-              labelBuilder: (r) => r.label,
-              onChanged: state.setProgressRange,
+            _AnalyticsCard(
+              title: 'AVERAGE PACE',
+              value: averagePace == null
+                  ? '--:--'
+                  : '${state.formatPace(averagePace, colon: true)} ${state.settings.distanceUnit.paceLabel}',
+              description: averagePace == null
+                  ? 'No reliable pace data in this period.'
+                  : sessions.any((s) => s.isDemo)
+                  ? 'Includes demo data. Higher bars mean slower pace.'
+                  : 'Good GPS sessions only. Higher bars mean slower pace.',
+              buckets: buckets,
+              values: buckets
+                  .map((b) => b.averagePaceSecPerKm?.toDouble())
+                  .toList(),
+              labels: buckets
+                  .map(
+                    (b) => b.averagePaceSecPerKm == null
+                        ? '—'
+                        : state.formatPace(b.averagePaceSecPerKm, colon: true),
+                  )
+                  .toList(),
+              tone: AppColors.blue,
             ),
             const SizedBox(height: 13),
-            Container(
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'AVERAGE PACE',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: AppColors.slate400,
-                              letterSpacing: 0.8,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          RichText(
-                            text: TextSpan(
-                              text: state.formatPace(
-                                state.weeklyAvgPaceSecPerKm,
-                              ),
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.navy,
-                              ),
-                              children: [
-                                TextSpan(
-                                  text:
-                                      '/${state.settings.distanceUnit.shortUnit}',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.slate400,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primarySoft,
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: const Text(
-                          '↓ 4.2%',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primaryDark,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 125,
-                    width: double.infinity,
-                    child: CustomPaint(painter: _PaceLinePainter(pacePoints)),
-                  ),
-                  const SizedBox(height: 4),
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('1 Jun', style: _axisStyle),
-                      Text('8', style: _axisStyle),
-                      Text('15', style: _axisStyle),
-                      Text('22', style: _axisStyle),
-                      Text('Today', style: _axisStyle),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 13),
-            Container(
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'WEEKLY DISTANCE',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: AppColors.slate400,
-                              letterSpacing: 0.8,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          RichText(
-                            text: TextSpan(
-                              text: state.formatDistanceValue(
-                                math.max(18.4, state.totalDistanceKm),
-                                decimals: 1,
-                              ),
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.navy,
-                              ),
-                              children: [
-                                TextSpan(
-                                  text:
-                                      ' ${state.settings.distanceUnit.shortUnit}',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.slate400,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primarySoft,
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: Text(
-                          '+${state.formatDistanceWithUnit(2.8, decimals: 1)}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primaryDark,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 102,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: List.generate(7, (i) {
-                        const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-                        final current = i == 5;
-                        return Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Container(
-                              width: 18,
-                              height: 78 * rangeBars[i],
-                              decoration: BoxDecoration(
-                                color: current
-                                    ? AppColors.primary
-                                    : AppColors.primaryBorderLight,
-                                borderRadius: const BorderRadius.vertical(
-                                  top: Radius.circular(5),
-                                  bottom: Radius.circular(2),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(days[i], style: _axisStyle),
-                          ],
-                        );
-                      }),
-                    ),
-                  ),
-                ],
-              ),
+            _AnalyticsCard(
+              title: 'RECORDED DISTANCE',
+              value: state.formatDistanceWithUnit(totalDistance, decimals: 2),
+              description:
+                  'Recorded distance may be incomplete if GPS was interrupted.',
+              buckets: buckets,
+              values: buckets.map((b) => b.distanceKm).toList(),
+              labels: buckets
+                  .map(
+                    (b) => state.formatDistanceValue(b.distanceKm, decimals: 1),
+                  )
+                  .toList(),
+              tone: AppColors.primary,
             ),
             const SizedBox(height: 22),
             Row(
@@ -486,14 +320,14 @@ class ProgressScreen extends StatelessWidget {
                   const _DarkDivider(),
                   _HistorySummaryCell(
                     value: state.formatDistanceValue(
-                      state.totalDistanceKm,
+                      totalDistance,
                       decimals: 1,
                     ),
                     label: state.settings.distanceUnit.label,
                   ),
                   const _DarkDivider(),
                   _HistorySummaryCell(
-                    value: _formatTotalHours(state.totalDurationSeconds),
+                    value: _formatTotalHours(totalSeconds),
                     label: 'Total time',
                   ),
                 ],
@@ -518,7 +352,7 @@ class ProgressScreen extends StatelessWidget {
                     ),
                     SizedBox(height: 8),
                     Text(
-                      'No sessions recorded yet',
+                      'No sessions in this period',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         color: AppColors.navy,
@@ -526,7 +360,7 @@ class ProgressScreen extends StatelessWidget {
                     ),
                     SizedBox(height: 4),
                     Text(
-                      'Tap Record to log your first workout.',
+                      'Choose another range or record a workout.',
                       style: TextStyle(fontSize: 12, color: AppColors.slate400),
                     ),
                   ],
@@ -547,18 +381,27 @@ class ProgressScreen extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          MiniRouteThumb(
-                            width: 58,
-                            height: 58,
-                            variant: s.routeVariant,
-                          ),
+                          if (s.isDemo)
+                            MiniRouteThumb(
+                              width: 58,
+                              height: 58,
+                              variant: s.routeVariant,
+                            )
+                          else
+                            RecordedRoute(
+                              width: 58,
+                              height: 58,
+                              borderRadius: 11,
+                              compact: true,
+                              segments: s.routeSegments,
+                            ),
                           const SizedBox(width: 11),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  s.shortDateLabel,
+                                  '${s.shortDateLabel}${s.isDemo ? ' · DEMO' : ''}',
                                   style: const TextStyle(
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w800,
@@ -578,7 +421,7 @@ class ProgressScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${state.formatDistanceWithUnit(s.distanceKm, decimals: 1)} · ${StrideState.formatDuration(s.durationSeconds)}',
+                                  '${state.formatDistanceWithUnit(s.distanceKm, decimals: 1)} · ${StrideState.formatDuration(s.activeDurationSeconds ?? s.durationSeconds)}',
                                   style: const TextStyle(
                                     fontSize: 11,
                                     color: AppColors.slate400,
@@ -621,12 +464,6 @@ class ProgressScreen extends StatelessWidget {
       ),
     );
   }
-
-  static const _axisStyle = TextStyle(
-    fontSize: 10,
-    color: AppColors.slate400,
-    fontWeight: FontWeight.w500,
-  );
 
   static String _formatTotalHours(int totalSec) {
     final h = totalSec ~/ 3600;
@@ -676,71 +513,115 @@ class _TopTabButton extends StatelessWidget {
   }
 }
 
-class _PaceLinePainter extends CustomPainter {
-  _PaceLinePainter(this.normalizedPoints);
-  final List<double> normalizedPoints;
+/// A zero-based bar chart with real date buckets and numeric labels.
+/// Missing pace data is shown as a dash, not a zero or interpolated value.
+class _AnalyticsCard extends StatelessWidget {
+  const _AnalyticsCard({
+    required this.title,
+    required this.value,
+    required this.description,
+    required this.buckets,
+    required this.values,
+    required this.labels,
+    required this.tone,
+  });
+  final String title, value, description;
+  final List<AnalyticsBucket> buckets;
+  final List<double?> values;
+  final List<String> labels;
+  final Color tone;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final gridPaint = Paint()
-      ..color = AppColors.surfaceMuted
-      ..strokeWidth = 1;
-
-    for (var i = 0; i < 4; i++) {
-      final y = 16 + (size.height - 26) * (i / 3);
-      canvas.drawLine(Offset(10, y), Offset(size.width - 10, y), gridPaint);
-    }
-
-    final pts = <Offset>[];
-    final count = normalizedPoints.length;
-    for (var i = 0; i < count; i++) {
-      final x = 14 + (size.width - 28) * (i / (count - 1));
-      final y = 16 + (size.height - 28) * normalizedPoints[i];
-      pts.add(Offset(x, y));
-    }
-
-    final line = Path()..moveTo(pts.first.dx, pts.first.dy);
-    for (var i = 1; i < pts.length; i++) {
-      line.lineTo(pts[i].dx, pts[i].dy);
-    }
-
-    final area = Path.from(line)
-      ..lineTo(pts.last.dx, size.height - 10)
-      ..lineTo(pts.first.dx, size.height - 10)
-      ..close();
-
-    canvas.drawPath(
-      area,
-      Paint()..color = AppColors.primary.withValues(alpha: 0.08),
+  Widget build(BuildContext context) {
+    final maximum = values.whereType<double>().fold<double>(
+      0,
+      (a, b) => math.max(a, b),
     );
-    canvas.drawPath(
-      line,
-      Paint()
-        ..color = AppColors.primary
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
+    const small = TextStyle(fontSize: 10, color: AppColors.slate500);
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 10,
+              color: AppColors.slate500,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppColors.navy,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(description, style: small),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var i = 0; i < buckets.length; i++)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          height: 18,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(labels[i], style: small),
+                          ),
+                        ),
+                        SizedBox(
+                          height: 74,
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Container(
+                              width: 19,
+                              height: maximum <= 0 || values[i] == null
+                                  ? 0
+                                  : 74 * (values[i]! / maximum),
+                              decoration: BoxDecoration(
+                                color: tone,
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(4),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(buckets[i].label, style: small),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Dates show the start of each period (day/month).',
+            style: small,
+          ),
+        ],
+      ),
     );
-
-    for (var i = 0; i < pts.length; i++) {
-      final isLast = i == pts.length - 1;
-      final r = isLast ? 5.0 : 3.2;
-      canvas.drawCircle(pts[i], r, Paint()..color = AppColors.primary);
-      canvas.drawCircle(
-        pts[i],
-        r,
-        Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
-      );
-    }
   }
-
-  @override
-  bool shouldRepaint(covariant _PaceLinePainter oldDelegate) =>
-      oldDelegate.normalizedPoints != normalizedPoints;
 }
 
 class _HistorySummaryCell extends StatelessWidget {

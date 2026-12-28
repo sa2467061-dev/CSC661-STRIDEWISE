@@ -186,6 +186,7 @@ class WorkoutSession {
     required this.durationSeconds,
     this.avgPaceSecPerKm,
     this.steps = 0,
+    this.stepDataAvailable = false,
     this.cadenceSpm = 0,
     this.calories = 0,
     required this.splits,
@@ -216,6 +217,7 @@ class WorkoutSession {
   final int durationSeconds;
   final int? avgPaceSecPerKm;
   final int steps;
+  final bool stepDataAvailable;
   final int cadenceSpm;
   final int calories;
   final List<SplitRecord> splits;
@@ -247,6 +249,7 @@ class WorkoutSession {
       durationSeconds: durationSeconds,
       avgPaceSecPerKm: avgPaceSecPerKm,
       steps: steps,
+      stepDataAvailable: stepDataAvailable,
       cadenceSpm: cadenceSpm,
       calories: calories,
       splits: splits,
@@ -268,6 +271,190 @@ class WorkoutSession {
     );
   }
 
+  factory WorkoutSession.fromJson(Map<String, dynamic> json) {
+    T? readLabel<T>(
+      Iterable<T> values,
+      String Function(T value) labelOf,
+      Object? stored,
+    ) {
+      for (final value in values) {
+        if (labelOf(value) == stored) {
+          return value;
+        }
+      }
+
+      return null;
+    }
+
+    final activity = readLabel(
+      ActivityType.values,
+      (value) => value.label,
+      json['activity'],
+    );
+
+    if (activity == null) {
+      throw const FormatException('Invalid workout activity');
+    }
+
+    final recordedAt = DateTime.parse(json['date'] as String);
+
+    final distanceKm = (json['distanceKm'] as num).toDouble();
+
+    final durationSeconds = (json['durationSeconds'] as num).toInt();
+
+    if (!distanceKm.isFinite || distanceKm < 0 || durationSeconds < 0) {
+      throw const FormatException('Invalid workout metrics');
+    }
+
+    final feel = readLabel(
+      SessionFeel.values,
+      (value) => value.label,
+      json['feel'],
+    );
+
+    final targetType = readLabel(
+      TargetType.values,
+      (value) => value.label,
+      json['targetType'],
+    );
+
+    final trainingGoal = readLabel(
+      TrainingGoal.values,
+      (value) => value.label,
+      json['trainingGoal'],
+    );
+
+    // Restore exact split details when available.
+    final splits = <SplitRecord>[];
+
+    final rawSplits = json['splits'];
+
+    if (rawSplits is List) {
+      for (final item in rawSplits) {
+        try {
+          final split = Map<String, dynamic>.from(item as Map);
+
+          final label = split['label'] as String;
+
+          final parsedLabel = double.tryParse(label);
+
+          // Legacy partial splits used decimal
+          // kilometre labels, for example 0.40.
+          final legacyPartial =
+              label.contains('.') &&
+              parsedLabel != null &&
+              parsedLabel > 0 &&
+              parsedLabel <= 1;
+
+          final isComplete = split['isComplete'] as bool? ?? !legacyPartial;
+
+          final splitDistance =
+              (split['distanceMeters'] as num?)?.toDouble() ??
+              (legacyPartial ? parsedLabel * 1000 : 1000.0);
+
+          if (!splitDistance.isFinite || splitDistance <= 0) {
+            continue;
+          }
+
+          splits.add(
+            SplitRecord(
+              label: label,
+              paceSecPerKm: (split['pace'] as num?)?.toInt(),
+              relativeSpeed:
+                  (split['relativeSpeed'] as num?)?.toDouble() ?? 1.0,
+              isFastest: isComplete && (split['isFastest'] as bool? ?? false),
+              distanceMeters: splitDistance,
+              durationSeconds: (split['durationSeconds'] as num?)?.toInt(),
+              isComplete: isComplete,
+            ),
+          );
+        } catch (_) {
+          // Ignore malformed split entries.
+        }
+      }
+    }
+
+    // Restore each GPS segment separately.
+    // Never connect across damaged segments.
+    final routeSegments = <List<GpsSample>>[];
+
+    final rawSegments = json['routeSegments'];
+
+    if (rawSegments is List) {
+      for (final rawSegment in rawSegments) {
+        try {
+          final points = (rawSegment as List)
+              .map(
+                (item) =>
+                    GpsSample.fromJson(Map<String, dynamic>.from(item as Map)),
+              )
+              .toList();
+
+          if (points.isNotEmpty && points.every((sample) => sample.isValid)) {
+            routeSegments.add(List<GpsSample>.unmodifiable(points));
+          }
+        } catch (_) {
+          // Ignore corrupt route segments without
+          // inventing replacement GPS coordinates.
+        }
+      }
+    }
+
+    const months = [
+      'JAN',
+      'FEB',
+      'MAR',
+      'APR',
+      'MAY',
+      'JUN',
+      'JUL',
+      'AUG',
+      'SEP',
+      'OCT',
+      'NOV',
+      'DEC',
+    ];
+
+    final dateLabel =
+        '${recordedAt.day} '
+        '${months[recordedAt.month - 1]}';
+
+    return WorkoutSession(
+      id: json['id'] as String,
+      title: json['title'] as String? ?? '${activity.label} session',
+      shortDateLabel: json['shortDateLabel'] as String? ?? dateLabel,
+      dayTimeLabel: 'Saved',
+      recordedAt: recordedAt,
+      activity: activity,
+      distanceKm: distanceKm,
+      durationSeconds: durationSeconds,
+      avgPaceSecPerKm: (json['avgPaceSecPerKm'] as num?)?.toInt(),
+      steps: (json['steps'] as num?)?.toInt() ?? 0,
+      stepDataAvailable: json['stepDataAvailable'] as bool? ?? false,
+      cadenceSpm: (json['cadenceSpm'] as num?)?.toInt() ?? 0,
+      calories: (json['calories'] as num?)?.toInt() ?? 0,
+      splits: List<SplitRecord>.unmodifiable(splits),
+      feel: feel,
+      feedbackSubmitted:
+          feel != null && (json['feedbackSubmitted'] as bool? ?? false),
+      isDemo: json['isDemo'] as bool? ?? false,
+      activeDurationSeconds: (json['activeDurationSeconds'] as num?)?.toInt(),
+      totalElapsedSeconds:
+          (json['totalElapsedSeconds'] as num?)?.toInt() ?? durationSeconds,
+      routeSegments: List<List<GpsSample>>.unmodifiable(routeSegments),
+      routeVariant: (json['routeVariant'] as num?)?.toInt() ?? 0,
+      routeName: json['routeName'] as String? ?? 'Recorded GPS route',
+      trackingQuality: json['trackingQuality'] as String? ?? 'unknown',
+      targetType: targetType,
+      targetValue: (json['targetValue'] as num?)?.toDouble(),
+      completionRatio: (json['completionRatio'] as num?)?.toDouble(),
+      trainingGoal: trainingGoal,
+      estimatedCalories: json['estimatedCalories'] as bool? ?? false,
+      plannedFastPaceSecPerKm: (json['plannedFastPaceSecPerKm'] as num?)
+          ?.toInt(),
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
@@ -277,6 +464,7 @@ class WorkoutSession {
     'durationSeconds': durationSeconds,
     'avgPaceSecPerKm': avgPaceSecPerKm,
     'steps': steps,
+    'stepDataAvailable': stepDataAvailable,
     'cadenceSpm': cadenceSpm,
     'calories': calories,
     'feel': feel?.label,
@@ -288,6 +476,17 @@ class WorkoutSession {
     'targetValue': targetValue,
     'completionRatio': completionRatio,
     'plannedFastPaceSecPerKm': plannedFastPaceSecPerKm,
+    'schemaVersion': 3,
+    'shortDateLabel': shortDateLabel,
+    'dayTimeLabel': dayTimeLabel,
+    'routeVariant': routeVariant,
+    'routeName': routeName,
+    'totalElapsedSeconds': totalElapsedSeconds,
+    'trainingGoal': trainingGoal?.label,
+    'estimatedCalories': estimatedCalories,
+    'routeSegments': routeSegments
+        .map((segment) => segment.map((sample) => sample.toJson()).toList())
+        .toList(),
     'splits': splits
         .map(
           (split) => {
@@ -295,6 +494,9 @@ class WorkoutSession {
             'pace': split.paceSecPerKm,
             'relativeSpeed': split.relativeSpeed,
             'isFastest': split.isFastest,
+            'distanceMeters': split.distanceMeters,
+            'durationSeconds': split.durationSeconds,
+            'isComplete': split.isComplete,
           },
         )
         .toList(),
@@ -314,6 +516,7 @@ class PlannedSession {
     required this.targetType,
     required this.targetValue,
     this.reminderEnabled = true,
+    this.date,
   });
 
   final String id;
@@ -327,6 +530,9 @@ class PlannedSession {
   final TargetType targetType;
   final double targetValue;
   final bool reminderEnabled;
+
+  /// UTC calendar-day key (not an event timestamp).
+  final DateTime? date;
 
   PlannedSession copyWith({
     String? title,
@@ -350,6 +556,7 @@ class PlannedSession {
       targetType: targetType ?? this.targetType,
       targetValue: targetValue ?? this.targetValue,
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
+      date: date,
     );
   }
 }

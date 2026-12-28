@@ -36,14 +36,18 @@ class NextPlanScreen extends StatelessWidget {
 
     final paceUnit = state.settings.distanceUnit.paceLabel;
 
-    final targetText = isTime
+    final targetText = plan.isRestDay
+        ? 'Rest'
+        : isTime
         ? '${StrideState.formatDuration((plan.targetValue * 60).round())} min'
         : state.formatDistanceWithUnit(plan.targetValue, decimals: 2);
 
-    final status = plan.isBaseline
-        ? 'BASELINE'
+    final status = plan.isRestDay
+        ? 'REST'
         : plan.isRecovery
         ? 'RECOVERY'
+        : plan.isBaseline
+        ? 'BASELINE'
         : plan.isProgression
         ? 'PROGRESSION'
         : 'STEADY TRAINING';
@@ -220,7 +224,9 @@ class NextPlanScreen extends StatelessWidget {
 
                     const SizedBox(height: 10),
 
-                    if (!plan.hasIntervals) ...[
+                    if (plan.isRestDay) ...[
+                      const Text('No workout prescribed this week.'),
+                    ] else if (!plan.hasIntervals) ...[
                       Container(
                         height: 13,
                         decoration: BoxDecoration(
@@ -327,24 +333,28 @@ class NextPlanScreen extends StatelessWidget {
 
               const SizedBox(height: 20),
 
-              StrideButton(
-                onPressed: () {
-                  state.acceptNextPlan();
-                  onAccept();
-                },
-                child: const Text('Accept Plan'),
-              ),
+              if (plan.isRestDay)
+                StrideButton(onPressed: onBack, child: const Text('Back'))
+              else ...[
+                StrideButton(
+                  onPressed: () {
+                    state.acceptNextPlan();
+                    onAccept();
+                  },
+                  child: const Text('Accept Plan'),
+                ),
 
-              const SizedBox(height: 9),
+                const SizedBox(height: 9),
 
-              StrideButton(
-                variant: StrideButtonVariant.outline,
-                onPressed: () {
-                  state.loadAdaptivePlanIntoSetup();
-                  onAdjust();
-                },
-                child: const Text('Adjust'),
-              ),
+                StrideButton(
+                  variant: StrideButtonVariant.outline,
+                  onPressed: () {
+                    state.loadAdaptivePlanIntoSetup();
+                    onAdjust();
+                  },
+                  child: const Text('Adjust'),
+                ),
+              ],
             ],
           ),
         ),

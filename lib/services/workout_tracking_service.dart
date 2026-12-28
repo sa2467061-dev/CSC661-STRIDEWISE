@@ -49,6 +49,8 @@ class WorkoutTrackingService {
   double _distanceMeters = 0;
 
   Duration? _lastAcceptedAt;
+
+  Duration _fixWaitStartedAt = Duration.zero;
   bool _hadQualityIssue = false;
   bool _hasAcceptedSample = false;
 
@@ -66,8 +68,10 @@ class WorkoutTrackingService {
       return _finalQuality;
     }
 
-    if (_state == TrackingState.recording && _lastAcceptedAt != null) {
-      final age = _stopwatch.elapsed - _lastAcceptedAt!;
+    if (_state == TrackingState.recording) {
+      final referenceTime = _lastAcceptedAt ?? _fixWaitStartedAt;
+
+      final age = _stopwatch.elapsed - referenceTime;
 
       if (age.inSeconds >= staleGpsSeconds) {
         return TrackingQuality.poor;
@@ -134,6 +138,8 @@ class WorkoutTrackingService {
     _stopwatch.reset();
     _stopwatch.start();
 
+    _fixWaitStartedAt = _stopwatch.elapsed;
+
     _state = TrackingState.recording;
   }
 
@@ -174,6 +180,12 @@ class WorkoutTrackingService {
     if (!result.accepted) {
       _markRejectedSample();
       return;
+    }
+
+    // Remember stale GPS periods even if the
+    // next accepted sample is accurate.
+    if (quality == TrackingQuality.poor) {
+      _hadQualityIssue = true;
     }
 
     _hasAcceptedSample = true;
@@ -269,7 +281,13 @@ class WorkoutTrackingService {
       return;
     }
 
-    if (quality == TrackingQuality.poor) {
+    // Preserve quality before switching to paused.
+    final pausedQuality = quality;
+
+    _quality = pausedQuality;
+
+    if (pausedQuality == TrackingQuality.poor ||
+        pausedQuality == TrackingQuality.unknown) {
       _hadQualityIssue = true;
     }
 
@@ -300,6 +318,10 @@ class WorkoutTrackingService {
 
     _lastAcceptedAt = null;
     _quality = TrackingQuality.unknown;
+
+    // Measure how long the resumed workout
+    // has been waiting for a new GPS fix.
+    _fixWaitStartedAt = _stopwatch.elapsed;
 
     _previousDistanceMeters = null;
     _previousSampleTimeSeconds = null;
@@ -334,7 +356,9 @@ class WorkoutTrackingService {
 
     final currentQuality = quality;
 
-    if (!_hasAcceptedSample || currentQuality == TrackingQuality.poor) {
+    if (!_hasAcceptedSample ||
+        currentQuality == TrackingQuality.poor ||
+        currentQuality == TrackingQuality.unknown) {
       _finalQuality = TrackingQuality.poor;
     } else if (_hadQualityIssue) {
       _finalQuality = TrackingQuality.degraded;
@@ -382,6 +406,24 @@ class WorkoutTrackingService {
       activeSeconds: elapsedActiveSeconds,
       distanceMeters: _distanceMeters,
     );
+  }
+
+  /// Coaching requires a more recent GPS sample
+  /// than the ordinary pace display.
+  bool get hasFreshPaceSample {
+    if (_state != TrackingState.recording || quality != TrackingQuality.good) {
+      return false;
+    }
+
+    final lastAcceptedAt = _lastAcceptedAt;
+
+    if (lastAcceptedAt == null) {
+      return false;
+    }
+
+    final age = _stopwatch.elapsed - lastAcceptedAt;
+
+    return !age.isNegative && age <= const Duration(seconds: 3);
   }
 
   int? get currentPace {

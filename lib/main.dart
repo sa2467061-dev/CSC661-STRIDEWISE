@@ -6,6 +6,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/splash_screen.dart';
 import 'services/location_service.dart';
+import 'services/motion_service.dart';
 import 'state/stride_state.dart';
 import 'theme/app_theme.dart';
 
@@ -21,6 +22,7 @@ class StrideWiseApp extends StatefulWidget {
     this.startInShell = false,
     this.demoMode = false,
     this.locationService,
+    this.motionSource,
   });
 
   final bool startInShell;
@@ -29,6 +31,7 @@ class StrideWiseApp extends StatefulWidget {
   // Optional dependency injection for testing.
   // Normal application usage uses real GPS.
   final LocationService? locationService;
+  final MotionSource? motionSource;
 
   @override
   State<StrideWiseApp> createState() => _StrideWiseAppState();
@@ -37,6 +40,7 @@ class StrideWiseApp extends StatefulWidget {
 class _StrideWiseAppState extends State<StrideWiseApp> {
   late final StrideState _state;
   late _EntryStage _stage;
+  late final Future<void> _restore;
 
   @override
   void initState() {
@@ -44,11 +48,23 @@ class _StrideWiseAppState extends State<StrideWiseApp> {
 
     _state = StrideState(demoMode: widget.demoMode);
 
-    if (!widget.demoMode) {
-      _state.loadPersistedSessions();
+    _restore = _state.restoreAppState();
+    _stage = widget.startInShell && widget.demoMode
+        ? _EntryStage.shell
+        : _EntryStage.splash;
+    if (widget.startInShell && !widget.demoMode) {
+      _continueFromSplash();
     }
+  }
 
-    _stage = widget.startInShell ? _EntryStage.shell : _EntryStage.splash;
+  Future<void> _continueFromSplash() async {
+    await _restore;
+    if (!mounted || _stage != _EntryStage.splash) return;
+    setState(() {
+      _stage = widget.startInShell || _state.onboardingCompleted
+          ? _EntryStage.shell
+          : _EntryStage.onboarding;
+    });
   }
 
   @override
@@ -70,7 +86,7 @@ class _StrideWiseAppState extends State<StrideWiseApp> {
           child: switch (_stage) {
             _EntryStage.splash => SplashScreen(
               key: const ValueKey('splash'),
-              onContinue: () => setState(() => _stage = _EntryStage.onboarding),
+              onContinue: _continueFromSplash,
             ),
 
             _EntryStage.onboarding => OnboardingScreen(
@@ -87,12 +103,16 @@ class _StrideWiseAppState extends State<StrideWiseApp> {
               key: const ValueKey('goal'),
               isOnboarding: true,
               onBack: () => setState(() => _stage = _EntryStage.profile),
-              onConfirm: () => setState(() => _stage = _EntryStage.shell),
+              onConfirm: () {
+                _state.completeOnboarding();
+                setState(() => _stage = _EntryStage.shell);
+              },
             ),
 
             _EntryStage.shell => MainShell(
               key: const ValueKey('shell'),
               locationService: widget.locationService,
+              motionSource: widget.motionSource,
             ),
           },
         ),

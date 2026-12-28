@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/location_service.dart';
+import '../services/motion_service.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/stride_widgets.dart';
@@ -17,9 +18,10 @@ import 'setup_screen.dart';
 import 'summary_screen.dart';
 
 class MainShell extends StatelessWidget {
-  const MainShell({super.key, this.locationService});
+  const MainShell({super.key, this.locationService, this.motionSource});
 
   final LocationService? locationService;
+  final MotionSource? motionSource;
 
   void _openGoalPicker(BuildContext context) {
     Navigator.of(context).push(
@@ -80,6 +82,16 @@ class MainShell extends StatelessWidget {
   void _startCountdownFlow(BuildContext context) {
     final nav = Navigator.of(context);
     final state = StrideScope.read(context);
+    if (!state.setupPrescriptionIsCurrent) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Training plan changed. Review the current suggestion or edit your target manually.',
+          ),
+        ),
+      );
+      return;
+    }
 
     nav.push(
       MaterialPageRoute<void>(
@@ -91,6 +103,7 @@ class MainShell extends StatelessWidget {
               MaterialPageRoute<void>(
                 builder: (activeCtx) => ActiveScreen(
                   locationService: locationService,
+                  motionSource: motionSource,
 
                   onDiscard: () {
                     nav.popUntil((route) => route.isFirst);

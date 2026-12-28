@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/recorded_route.dart';
 import '../widgets/stride_widgets.dart';
 
 class SummaryScreen extends StatelessWidget {
@@ -58,6 +59,9 @@ class SummaryScreen extends StatelessWidget {
             : '${(session.completionRatio! * 100).round()}%',
       ),
       ('Tracking', session.trackingQuality),
+      ('Observed steps', session.stepDataAvailable ? '${session.steps}' : '--'),
+      ('Avg spm (est.)', session.stepDataAvailable && (session.activeDurationSeconds ?? session.durationSeconds) > 0 ? '${session.cadenceSpm}' : '--'),
+      ('Est. kcal', session.estimatedCalories ? '~${session.calories}' : '--'),
     ];
 
     return Scaffold(
@@ -115,12 +119,19 @@ class SummaryScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              RouteMap(
-                height: 220,
-                borderRadius: 18,
-                variant: session.routeVariant,
-                label: session.routeName,
-              ),
+              if (session.isDemo)
+                RouteMap(
+                  height: 220,
+                  borderRadius: 18,
+                  variant: session.routeVariant,
+                  label: 'Demo route',
+                )
+              else
+                RecordedRoute(
+                  height: 220,
+                  borderRadius: 18,
+                  segments: session.routeSegments,
+                ),
               const SizedBox(height: 13),
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -179,6 +190,11 @@ class SummaryScreen extends StatelessWidget {
                   },
                 ),
               ),
+              const SizedBox(height: 8),
+              const Text(
+                'Steps may omit delayed sensor readings. Cadence uses observed steps over active time; calories are a fixed-MET estimate.',
+                style: TextStyle(fontSize: 11, color: AppColors.slate500),
+              ),
               const SizedBox(height: 22),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -192,7 +208,7 @@ class SummaryScreen extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'per ${state.settings.distanceUnit == DistanceUnit.kilometres ? 'kilometre' : 'mile'}',
+                    '1 km splits',
                     style: const TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -221,8 +237,7 @@ class SummaryScreen extends StatelessWidget {
                           SizedBox(
                             width: 42,
                             child: Text(
-                              state.settings.distanceUnit.shortUnit
-                                  .toUpperCase(),
+                              'KM',
                               style: const TextStyle(
                                 fontSize: 10,
                                 color: AppColors.slate400,
@@ -230,11 +245,11 @@ class SummaryScreen extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(
+                          SizedBox(
                             width: 120,
                             child: Text(
-                              'PACE',
-                              style: TextStyle(
+                              'PACE (${state.settings.distanceUnit.paceLabel})',
+                              style: const TextStyle(
                                 fontSize: 10,
                                 color: AppColors.slate400,
                                 fontWeight: FontWeight.w700,

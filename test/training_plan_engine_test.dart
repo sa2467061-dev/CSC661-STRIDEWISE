@@ -293,9 +293,9 @@ void main() {
 
       expect(plan.phaseAt(0)?.label, 'WARM UP');
 
-      expect(plan.phaseAt(120)?.label, 'FAST');
+      expect(plan.phaseAt(300)?.label, 'FAST');
 
-      expect(plan.phaseAt(180)?.label, 'RECOVERY');
+      expect(plan.phaseAt(360)?.label, 'RECOVERY');
     });
 
     test('existing fast pace is maintained', () {
@@ -345,6 +345,74 @@ void main() {
 
       expect(plan.isBaseline, isTrue);
       expect(plan.isProgression, isFalse);
+    });
+
+    test('Hard feedback with poor GPS reduces duration', () {
+      final plan = engine.recommend(
+        goal: TrainingGoal.endurance,
+        preferredActivity: ActivityType.jog,
+        recentSessions: [
+          session(
+            id: 'hard-poor-gps',
+            feel: SessionFeel.hard,
+            quality: 'poor',
+            durationSeconds: 300,
+            distanceKm: 0.05,
+          ),
+        ],
+        now: testNow,
+      );
+
+      expect(plan.isRecovery, isTrue);
+      expect(plan.isProgression, isFalse);
+      expect(plan.targetType, TargetType.time);
+      expect(plan.targetValue, 4.5);
+      expect(plan.targetDurationSeconds, 270);
+      expect(plan.phases, isEmpty);
+      expect(plan.fastPaceSecPerKm, isNull);
+    });
+
+    test('short unreliable session does not increase duration', () {
+      final plan = engine.recommend(
+        goal: TrainingGoal.stamina,
+        preferredActivity: ActivityType.jog,
+        recentSessions: [
+          session(
+            id: 'short-poor-gps',
+            quality: 'poor',
+            durationSeconds: 300,
+            distanceKm: 0.05,
+          ),
+        ],
+        now: testNow,
+      );
+
+      expect(plan.isBaseline, isTrue);
+      expect(plan.isProgression, isFalse);
+      expect(plan.targetValue, 5.0);
+    });
+
+    test('Hard feedback without duration prioritises rest', () {
+      final plan = engine.recommend(
+        goal: TrainingGoal.paceSpeed,
+        preferredActivity: ActivityType.jog,
+        recentSessions: [
+          session(
+            id: 'hard-no-duration',
+            feel: SessionFeel.hard,
+            quality: 'poor',
+            durationSeconds: 0,
+            distanceKm: 0,
+          ),
+        ],
+        now: testNow,
+      );
+
+      expect(plan.isRecovery, isTrue);
+      expect(plan.isProgression, isFalse);
+      expect(plan.targetValue, 1.0);
+      expect(plan.phases, isEmpty);
+      expect(plan.whyText, contains('Rest first'));
     });
 
     test('missing feedback prevents progression', () {

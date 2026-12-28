@@ -70,6 +70,9 @@ class TrainingRecommendation {
     return targetValue;
   }
 
+  /// A zero target is rest advice, not an executable prescription.
+  bool get isRestDay => targetValue == 0;
+
   bool get hasIntervals => phases.isNotEmpty;
 
   int get totalPhaseSeconds {

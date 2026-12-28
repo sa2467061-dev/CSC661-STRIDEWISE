@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/recorded_route.dart';
 import '../widgets/stride_widgets.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -130,6 +131,7 @@ class HomeScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const Icon(
                 Icons.local_fire_department_rounded,
@@ -137,22 +139,31 @@ class HomeScreen extends StatelessWidget {
                 color: AppColors.orange,
               ),
               const SizedBox(width: 6),
-              Text(
-                '${state.streakDays} day streak',
-                style: const TextStyle(
-                  color: AppColors.orange,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                flex: 2,
+                child: Text(
+                  '${state.streakDays} day streak',
+                  softWrap: true,
+                  style: const TextStyle(
+                    color: AppColors.orange,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-              const Spacer(),
-              Text(
-                state.streakDays > 0
-                    ? 'Keep it going!'
-                    : 'Start your streak today',
-                style: const TextStyle(
-                  color: AppColors.slate400,
-                  fontSize: 11.5,
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  state.streakDays > 0
+                      ? 'Keep it going!'
+                      : 'Start your streak today',
+                  textAlign: TextAlign.right,
+                  softWrap: true,
+                  style: const TextStyle(
+                    color: AppColors.slate400,
+                    fontSize: 11.5,
+                  ),
                 ),
               ),
             ],
@@ -255,28 +266,31 @@ class HomeScreen extends StatelessWidget {
                               color: AppColors.slate300,
                             ),
                             const SizedBox(width: 5),
-                            Text(
-                              nextSession.meta,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: AppColors.slate300,
+                            Expanded(
+                              child: Text(
+                                nextSession.meta,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppColors.slate300,
+                                ),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 18),
-                        StrideButton(
-                          height: 50,
-                          onPressed: onStartSuggested,
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.play_arrow_rounded, size: 21),
-                              SizedBox(width: 6),
-                              Text('Start Now'),
-                            ],
+                        if (!state.suggestedRecommendation.isRestDay)
+                          StrideButton(
+                            height: 50,
+                            onPressed: onStartSuggested,
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.play_arrow_rounded, size: 21),
+                                SizedBox(width: 6),
+                                Text('Start Now'),
+                              ],
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),
@@ -377,7 +391,7 @@ class HomeScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        'You\'re $pct% through this week\'s plan.',
+                        '$pct% of your weekly session goal.',
                         style: const TextStyle(
                           fontSize: 11.5,
                           color: AppColors.slate400,
@@ -427,7 +441,16 @@ class HomeScreen extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    MiniRouteThumb(variant: last.routeVariant),
+                    if (last.isDemo)
+                      MiniRouteThumb(variant: last.routeVariant)
+                    else
+                      RecordedRoute(
+                        width: 70,
+                        height: 60,
+                        borderRadius: 11,
+                        compact: true,
+                        segments: last.routeSegments,
+                      ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -445,7 +468,7 @@ class HomeScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '${last.dayTimeLabel} · ${state.formatDistanceWithUnit(last.distanceKm, decimals: 1)} · ${StrideState.formatDuration(last.durationSeconds)}',
+                            '${last.shortDateLabel}${last.isDemo ? ' · DEMO' : ''} · ${state.formatDistanceWithUnit(last.distanceKm, decimals: 1)} · ${StrideState.formatDuration(last.activeDurationSeconds ?? last.durationSeconds)}',
                             style: const TextStyle(
                               fontSize: 11,
                               color: AppColors.slate400,
