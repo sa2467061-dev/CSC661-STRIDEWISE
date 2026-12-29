@@ -51,6 +51,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<StrideState>();
+    final colors = context.colors;
     final nextSession = state.nextPlannedSession;
     final last = state.lastSession;
     final completed = state.completedSessionsThisWeek;
@@ -72,8 +73,8 @@ class HomeScreen extends StatelessWidget {
                   children: [
                     Text(
                       _formattedToday(),
-                      style: const TextStyle(
-                        color: AppColors.slate400,
+                      style: TextStyle(
+                        color: colors.inkSubtle,
                         fontSize: 10,
                         letterSpacing: 1.1,
                         fontWeight: FontWeight.w700,
@@ -82,11 +83,11 @@ class HomeScreen extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       'Hi, ${state.profile.firstName}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.9,
-                        color: AppColors.navy,
+                        color: colors.ink,
                       ),
                     ),
                   ],
@@ -102,8 +103,11 @@ class HomeScreen extends StatelessWidget {
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
-                        color: AppColors.navy,
+                        color: colors.heroStart,
                         borderRadius: BorderRadius.circular(14),
+                        border: colors.isDark
+                            ? Border.all(color: colors.border)
+                            : null,
                       ),
                       alignment: Alignment.center,
                       child: Text(
@@ -124,7 +128,7 @@ class HomeScreen extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: AppColors.primary,
                           shape: BoxShape.circle,
-                          border: Border.all(color: AppColors.canvas, width: 2),
+                          border: Border.all(color: colors.canvas, width: 2),
                         ),
                       ),
                     ),
@@ -164,8 +168,8 @@ class HomeScreen extends StatelessWidget {
                       : 'Start your streak today',
                   textAlign: TextAlign.right,
                   softWrap: true,
-                  style: const TextStyle(
-                    color: AppColors.slate400,
+                  style: TextStyle(
+                    color: colors.inkSubtle,
                     fontSize: 11.5,
                   ),
                 ),
@@ -175,19 +179,22 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 12),
           Container(
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [AppColors.navy, AppColors.navyHeroEnd],
+                colors: [colors.heroStart, colors.heroEnd],
               ),
               borderRadius: BorderRadius.circular(22),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.navy.withValues(alpha: 0.16),
-                  blurRadius: 28,
-                  offset: const Offset(0, 12),
-                ),
-              ],
+              border: colors.isDark ? Border.all(color: colors.border) : null,
+              boxShadow: colors.isDark
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: AppColors.navy.withValues(alpha: 0.16),
+                        blurRadius: 28,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(22),
@@ -306,12 +313,12 @@ class HomeScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'This week',
                 style: TextStyle(
                   fontSize: 15.5,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
+                  color: colors.ink,
                 ),
               ),
               GestureDetector(
@@ -354,7 +361,9 @@ class HomeScreen extends StatelessWidget {
               Expanded(
                 child: StatCard(
                   icon: Icons.bolt_rounded,
-                  value: state.formatPace(state.weeklyAvgPaceSecPerKm),
+                  value: (state.weeklyAvgPaceSecPerKm ?? 0) > 0
+                      ? state.formatPace(state.weeklyAvgPaceSecPerKm)
+                      : '--\'--"',
                   label: 'avg pace',
                   tone: AppColors.orange,
                 ),
@@ -365,9 +374,9 @@ class HomeScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: colors.surface,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.borderSoft),
+              border: Border.all(color: colors.borderSoft),
             ),
             child: Row(
               children: [
@@ -384,21 +393,23 @@ class HomeScreen extends StatelessWidget {
                       const EyebrowText('WEEKLY GOAL'),
                       const SizedBox(height: 3),
                       Text(
-                        remaining == 0
-                            ? 'Weekly target reached!'
-                            : '$remaining more to go',
-                        style: const TextStyle(
+                        total == 0
+                            ? 'No weekly goal set'
+                            : (remaining == 0
+                                ? 'Weekly target reached!'
+                                : '$remaining more to go'),
+                        style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.navy,
+                          color: colors.ink,
                         ),
                       ),
                       const SizedBox(height: 3),
                       Text(
                         '$pct% of your weekly session goal.',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
-                          color: AppColors.slate400,
+                          color: colors.inkSubtle,
                         ),
                       ),
                     ],
@@ -407,19 +418,19 @@ class HomeScreen extends StatelessWidget {
               ],
             ),
           ),
-          if (last != null) ...[
-            const SizedBox(height: 22),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Last session',
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.navy,
-                  ),
+          const SizedBox(height: 22),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Last session',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: colors.ink,
                 ),
+              ),
+              if (last != null)
                 GestureDetector(
                   onTap: () => onViewSummary(last.id),
                   child: const Text(
@@ -431,17 +442,69 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (last == null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: colors.borderSoft),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: colors.surfaceMuted,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.directions_run_rounded,
+                      size: 22,
+                      color: colors.inkSubtle,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'No sessions recorded yet',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: colors.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Your completed workouts will appear here.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: colors.inkSubtle,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
             GestureDetector(
               onTap: () => onViewSummary(last.id),
               child: Container(
                 padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: colors.surface,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.borderSoft),
+                  border: Border.all(color: colors.borderSoft),
                 ),
                 child: Row(
                   children: [
@@ -464,18 +527,18 @@ class HomeScreen extends StatelessWidget {
                             last.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.navy,
+                              color: colors.ink,
                             ),
                           ),
                           const SizedBox(height: 3),
                           Text(
                             '${last.shortDateLabel}${last.isDemo ? ' · DEMO' : ''} · ${state.formatDistanceWithUnit(last.distanceKm, decimals: 1)} · ${StrideState.formatDuration(last.activeDurationSeconds ?? last.durationSeconds)}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
-                              color: AppColors.slate400,
+                              color: colors.inkSubtle,
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -490,16 +553,15 @@ class HomeScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right_rounded,
                       size: 20,
-                      color: AppColors.slate400,
+                      color: colors.inkSubtle,
                     ),
                   ],
                 ),
               ),
             ),
-          ],
         ],
       ),
     );

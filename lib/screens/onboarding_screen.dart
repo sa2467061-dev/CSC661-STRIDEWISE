@@ -79,8 +79,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   @override
   Widget build(BuildContext context) {
     final data = _slides[_slide];
+    final colors = context.colors;
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: colors.canvas,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 16, 22, 22),
@@ -92,11 +93,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   const StrideLogo(compact: true),
                   TextButton(
                     onPressed: widget.onComplete,
-                    child: const Text(
+                    child: Text(
                       'Skip',
                       style: TextStyle(
                         fontSize: 13.5,
-                        color: AppColors.slate500,
+                        color: colors.inkMuted,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -149,12 +150,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                   child: Text(
                                     _slides[index].title,
                                     textAlign: TextAlign.center,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 26,
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: -1.0,
                                       height: 1.12,
-                                      color: AppColors.navy,
+                                      color: colors.ink,
                                     ),
                                   ),
                                 ),
@@ -166,10 +167,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                                   child: Text(
                                     _slides[index].text,
                                     textAlign: TextAlign.center,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13.5,
                                       height: 1.5,
-                                      color: AppColors.slate500,
+                                      color: colors.inkMuted,
                                     ),
                                   ),
                                 ),

@@ -8,9 +8,69 @@ import '../theme/app_theme.dart';
 import '../widgets/stride_widgets.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.onChangeGoal});
+  const SettingsScreen({
+    super.key,
+    required this.onChangeGoal,
+    this.onSignedOut,
+  });
 
   final VoidCallback onChangeGoal;
+  final VoidCallback? onSignedOut;
+
+  Future<void> _handleGoogleSignIn(
+    BuildContext context,
+    StrideState state,
+  ) async {
+    final ok = await state.signInWithGoogle();
+    if (!context.mounted) return;
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Signed in as ${state.authUser?.email ?? state.profile.name}',
+          ),
+        ),
+      );
+    } else if (state.authError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(state.authError!)),
+      );
+    }
+  }
+
+  void _confirmSignOut(BuildContext context, StrideState state) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text(
+          'You can sign back in with Google anytime.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              await state.signOut();
+              if (!context.mounted) return;
+              if (onSignedOut != null) {
+                onSignedOut!();
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Signed out')),
+                );
+              }
+            },
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _showEditProfileDialog(BuildContext context, StrideState state) {
     final nameCtrl = TextEditingController(text: state.profile.name);
@@ -106,7 +166,7 @@ class SettingsScreen extends StatelessWidget {
     const options = ['Every 0.5 km', 'Every 1 km', 'Every 2 km', 'Every 5 min'];
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: context.colors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -241,6 +301,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<StrideState>();
     final settings = state.settings;
+    final colors = context.colors;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 120),
@@ -249,25 +310,26 @@ class SettingsScreen extends StatelessWidget {
         children: [
           const EyebrowText('MAKE IT YOURS'),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Settings',
             style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.9,
-              color: AppColors.navy,
+              color: colors.ink,
             ),
           ),
           const SizedBox(height: 18),
           Container(
             padding: const EdgeInsets.all(15),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [AppColors.navy, AppColors.navyMid],
+                colors: [colors.heroStart, colors.heroEnd],
               ),
               borderRadius: BorderRadius.circular(18),
+              border: colors.isDark ? Border.all(color: colors.border) : null,
             ),
             child: Row(
               children: [
@@ -311,6 +373,18 @@ class SettingsScreen extends StatelessWidget {
                           fontSize: 11.5,
                         ),
                       ),
+                      if (state.authUser?.email.isNotEmpty == true) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          state.authUser!.email,
+                          style: const TextStyle(
+                            color: AppColors.primaryLight,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -335,6 +409,50 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 22),
           _SectionGroup(
+            title: 'ACCOUNT',
+            children: [
+              if (state.isSignedIn) ...[
+                _SettingRow(
+                  icon: Icons.verified_user_outlined,
+                  title: 'Google account',
+                  subtitle: state.authUser!.email.isNotEmpty
+                      ? state.authUser!.email
+                      : 'Connected',
+                  trailing: const Icon(
+                    Icons.check_circle_rounded,
+                    size: 19,
+                    color: AppColors.primary,
+                  ),
+                ),
+                _SettingRow(
+                  icon: Icons.logout_rounded,
+                  title: 'Sign out',
+                  danger: true,
+                  isLast: true,
+                  onTap: state.isAuthBusy
+                      ? null
+                      : () => _confirmSignOut(context, state),
+                ),
+              ] else
+                _SettingRow(
+                  icon: Icons.login_rounded,
+                  title: 'Sign in with Google',
+                  subtitle: 'Connect your Google account',
+                  isLast: true,
+                  trailing: state.isAuthBusy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : null,
+                  onTap: state.isAuthBusy
+                      ? null
+                      : () => _handleGoogleSignIn(context, state),
+                ),
+            ],
+          ),
+          _SectionGroup(
             title: 'PROFILE',
             children: [
               _SettingRow(
@@ -348,8 +466,17 @@ class SettingsScreen extends StatelessWidget {
                 icon: Icons.track_changes_rounded,
                 title: 'Training goal',
                 subtitle: state.profile.goal.label,
-                isLast: true,
                 onTap: onChangeGoal,
+              ),
+              _SettingRow(
+                icon: Icons.dark_mode_outlined,
+                title: 'Dark mode',
+                isLast: true,
+                trailing: StrideToggle(
+                  value: settings.darkMode,
+                  onChanged: state.toggleDarkMode,
+                ),
+                onTap: state.toggleDarkMode,
               ),
             ],
           ),
@@ -368,19 +495,19 @@ class SettingsScreen extends StatelessWidget {
                 Container(
                   height: 44,
                   padding: const EdgeInsets.fromLTRB(46, 0, 14, 0),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
+                  decoration: BoxDecoration(
+                    color: colors.surface,
                     border: Border(
-                      bottom: BorderSide(color: AppColors.surfaceMuted),
+                      bottom: BorderSide(color: colors.surfaceMuted),
                     ),
                   ),
                   child: Row(
                     children: [
-                      const Text(
+                      Text(
                         'Voice volume',
                         style: TextStyle(
                           fontSize: 11,
-                          color: AppColors.slate500,
+                          color: colors.inkMuted,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -427,9 +554,9 @@ class SettingsScreen extends StatelessWidget {
                 title: 'Distance',
                 trailing: Text(
                   settings.distanceUnit.label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.slate500,
+                    color: colors.inkMuted,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -446,9 +573,9 @@ class SettingsScreen extends StatelessWidget {
                 isLast: true,
                 trailing: Text(
                   settings.distanceUnit.paceLabel,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.slate500,
+                    color: colors.inkMuted,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -479,9 +606,9 @@ class SettingsScreen extends StatelessWidget {
                   title: 'Preferred time',
                   trailing: Text(
                     settings.reminderTime.format(context),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppColors.slate500,
+                      color: colors.inkMuted,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -554,15 +681,15 @@ class SettingsScreen extends StatelessWidget {
               ),
             ],
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
               'StrideWise provides general fitness guidance and is not a substitute for professional medical advice.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 11,
                 height: 1.5,
-                color: AppColors.slate400,
+                color: colors.inkSubtle,
               ),
             ),
           ),
@@ -580,6 +707,7 @@ class _SectionGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Column(
@@ -589,11 +717,11 @@ class _SectionGroup extends StatelessWidget {
             padding: const EdgeInsets.only(left: 4, bottom: 8),
             child: Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10.5,
                 letterSpacing: 1.3,
                 fontWeight: FontWeight.w800,
-                color: AppColors.slate400,
+                color: colors.inkSubtle,
               ),
             ),
           ),
@@ -601,9 +729,9 @@ class _SectionGroup extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: colors.surface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.borderSoft),
+                border: Border.all(color: colors.borderSoft),
               ),
               child: Column(children: children),
             ),
@@ -635,18 +763,21 @@ class _SettingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = danger ? AppColors.danger : AppColors.navy;
-    final iconColor = danger ? AppColors.danger : AppColors.slate500;
+    final colors = context.colors;
+    final fg = danger ? AppColors.danger : colors.ink;
+    final iconColor = danger ? AppColors.danger : colors.inkMuted;
     return InkWell(
       onTap: onTap,
       child: Container(
         constraints: const BoxConstraints(minHeight: 58),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: colors.surface,
           border: isLast
               ? null
-              : const Border(bottom: BorderSide(color: AppColors.surfaceMuted)),
+              : Border(
+                  bottom: BorderSide(color: colors.surfaceMuted),
+                ),
         ),
         child: Row(
           children: [
@@ -668,9 +799,9 @@ class _SettingRow extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       subtitle!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: AppColors.slate400,
+                        color: colors.inkSubtle,
                       ),
                     ),
                   ],
@@ -678,10 +809,10 @@ class _SettingRow extends StatelessWidget {
               ),
             ),
             trailing ??
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   size: 19,
-                  color: AppColors.slate400,
+                  color: colors.inkSubtle,
                 ),
           ],
         ),

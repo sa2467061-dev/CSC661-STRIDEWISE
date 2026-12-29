@@ -861,12 +861,12 @@ class _ActiveScreenState extends State<ActiveScreen>
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
+        final colors = sheetCtx.colors;
         return Container(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
-
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
           ),
 
           child: SafeArea(
@@ -880,7 +880,7 @@ class _ActiveScreenState extends State<ActiveScreen>
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 18),
                   decoration: BoxDecoration(
-                    color: AppColors.slate300,
+                    color: colors.border,
                     borderRadius: BorderRadius.circular(5),
                   ),
                 ),
@@ -888,8 +888,8 @@ class _ActiveScreenState extends State<ActiveScreen>
                 Container(
                   width: 50,
                   height: 50,
-                  decoration: const BoxDecoration(
-                    color: AppColors.primarySoft,
+                  decoration: BoxDecoration(
+                    color: colors.softPrimary,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -900,31 +900,29 @@ class _ActiveScreenState extends State<ActiveScreen>
                 ),
 
                 const SizedBox(height: 10),
-
-                const Text(
+                Text(
                   'Paused',
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.navy,
+                    color: colors.ink,
                   ),
                 ),
 
                 const SizedBox(height: 10),
-
-                const Text(
+                Text(
                   'Active time',
-                  style: TextStyle(fontSize: 12, color: AppColors.slate400),
+                  style: TextStyle(fontSize: 12, color: colors.inkSubtle),
                 ),
 
                 const SizedBox(height: 2),
 
                 Text(
                   StrideState.formatDuration(_elapsedSeconds),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 35,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.navy,
+                    color: colors.ink,
                   ),
                 ),
 
@@ -942,7 +940,12 @@ class _ActiveScreenState extends State<ActiveScreen>
 
                       SizedBox(width: 6),
 
-                      Text('Resume'),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Resume'),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -964,7 +967,12 @@ class _ActiveScreenState extends State<ActiveScreen>
 
                       SizedBox(width: 6),
 
-                      Text('Finish Session'),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Finish Session'),
+                        ),
+                      ),
                     ],
                   ),
                 ),

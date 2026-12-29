@@ -19,6 +19,7 @@ class PlanScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<StrideState>();
+    final colors = context.colors;
     final sessions = state.weekSessions;
     final doneCount = sessions
         .where((s) => s.status == PlanSessionStatus.done)
@@ -54,18 +55,18 @@ class PlanScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  EyebrowText('YOUR TRAINING'),
-                  SizedBox(height: 4),
+                  const EyebrowText('YOUR TRAINING'),
+                  const SizedBox(height: 4),
                   Text(
                     'Weekly Plan',
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.9,
-                      color: AppColors.navy,
+                      color: colors.ink,
                     ),
                   ),
                 ],
@@ -89,10 +90,10 @@ class PlanScreen extends StatelessWidget {
                 child: Text(
                   state.selectedWeekLabel,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.navy,
+                    color: colors.ink,
                   ),
                 ),
               ),
@@ -143,7 +144,7 @@ class PlanScreen extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
-                            color: active ? Colors.white : AppColors.slate400,
+                            color: active ? Colors.white : colors.inkSubtle,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -152,7 +153,7 @@ class PlanScreen extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: active ? Colors.white : AppColors.navy,
+                            color: active ? Colors.white : colors.ink,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -165,7 +166,7 @@ class PlanScreen extends StatelessWidget {
                                 ? Colors.white
                                 : (done
                                       ? AppColors.primary
-                                      : AppColors.slate300),
+                                      : colors.border),
                           ),
                         ),
                       ],
@@ -178,15 +179,15 @@ class PlanScreen extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             '${selectedDate.day}/${selectedDate.month}: $selectedText',
-            style: const TextStyle(fontSize: 12, color: AppColors.slate600),
+            style: TextStyle(fontSize: 12, color: colors.inkMuted),
           ),
           const SizedBox(height: 18),
           Container(
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: colors.surface,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: colors.border),
             ),
             child: Row(
               children: [
@@ -197,17 +198,17 @@ class PlanScreen extends StatelessWidget {
                     children: [
                       Text(
                         '$doneCount of $workoutTotal',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.navy,
+                          color: colors.ink,
                         ),
                       ),
-                      const Text(
+                      Text(
                         'weekly goal',
                         style: TextStyle(
                           fontSize: 10,
-                          color: AppColors.slate400,
+                          color: colors.inkSubtle,
                         ),
                       ),
                     ],
@@ -219,7 +220,7 @@ class PlanScreen extends StatelessWidget {
                     child: LinearProgressIndicator(
                       value: ratio,
                       minHeight: 6,
-                      backgroundColor: AppColors.border,
+                      backgroundColor: colors.border,
                       valueColor: const AlwaysStoppedAnimation(
                         AppColors.primary,
                       ),
@@ -245,10 +246,10 @@ class PlanScreen extends StatelessWidget {
               Expanded(
                 child: Text(
                   isCurrentWeek ? 'This week' : 'Selected week',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.navy,
+                    color: colors.ink,
                   ),
                 ),
               ),
@@ -270,11 +271,11 @@ class PlanScreen extends StatelessWidget {
           ),
           const SizedBox(height: 11),
           if (isCurrentWeek)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 10),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
               child: Text(
                 'Rolling suggestions, not fixed bookings. Future workouts are reassessed from your history. Only today’s suggestion can be started here.',
-                style: TextStyle(fontSize: 11, color: AppColors.slate500),
+                style: TextStyle(fontSize: 11, color: colors.inkMuted),
               ),
             ),
           if (sessions.isEmpty)
@@ -284,20 +285,22 @@ class PlanScreen extends StatelessWidget {
                 state.selectedWeekOffset > 0
                     ? 'Future workouts are planned when the week arrives.'
                     : 'No recorded workouts this week.',
-                style: const TextStyle(color: AppColors.slate500),
+                style: TextStyle(color: colors.inkMuted),
               ),
             ),
           ...sessions.map((s) {
             final isToday = s.status == PlanSessionStatus.today;
+            final isDaySelected = s.date == selectedDate;
             final badgeBg = switch (s.status) {
-              PlanSessionStatus.done => AppColors.primarySoft,
-              PlanSessionStatus.today => AppColors.orangeSoft,
-              _ => AppColors.surfaceMuted,
+              PlanSessionStatus.done => colors.softPrimary,
+              PlanSessionStatus.today => colors.softOrange,
+              _ => colors.surfaceMuted,
             };
             final badgeFg = switch (s.status) {
-              PlanSessionStatus.done => AppColors.primaryDark,
+              PlanSessionStatus.done =>
+                colors.isDark ? AppColors.primaryLight : AppColors.primaryDark,
               PlanSessionStatus.today => AppColors.orange,
-              _ => AppColors.slate500,
+              _ => colors.inkMuted,
             };
 
             return Padding(
@@ -312,12 +315,15 @@ class PlanScreen extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.all(11),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: colors.surface,
                     borderRadius: BorderRadius.circular(15),
                     border: Border.all(
-                      color: isToday ? AppColors.primary : AppColors.border,
+                      color: (isToday || isDaySelected)
+                          ? AppColors.primary
+                          : colors.border,
+                      width: isDaySelected && !isToday ? 1.5 : 1,
                     ),
-                    boxShadow: isToday
+                    boxShadow: isToday && !colors.isDark
                         ? [
                             BoxShadow(
                               color: AppColors.primary.withValues(alpha: 0.08),
@@ -335,18 +341,18 @@ class PlanScreen extends StatelessWidget {
                           children: [
                             Text(
                               s.dayShort,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 9.5,
-                                color: AppColors.slate400,
+                                color: colors.inkSubtle,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             Text(
                               s.dateNumber,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.navy,
+                                color: colors.ink,
                               ),
                             ),
                           ],
@@ -367,18 +373,18 @@ class PlanScreen extends StatelessWidget {
                           children: [
                             Text(
                               s.title,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.navy,
+                                color: colors.ink,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               s.meta,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
-                                color: AppColors.slate400,
+                                color: colors.inkSubtle,
                               ),
                             ),
                             const SizedBox(height: 5),
@@ -475,17 +481,18 @@ class _WeekNavBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         width: 32,
         height: 32,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: colors.surface,
           shape: BoxShape.circle,
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: colors.border),
         ),
-        child: Icon(icon, size: 20, color: AppColors.slate700),
+        child: Icon(icon, size: 20, color: colors.ink),
       ),
     );
   }

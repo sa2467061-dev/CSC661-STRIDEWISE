@@ -98,7 +98,7 @@ class StrideLogo extends StatelessWidget {
               fontSize: 26,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.9,
-              color: light ? Colors.white : AppColors.navy,
+              color: light ? Colors.white : context.colors.ink,
             ),
           ),
         ],
@@ -134,26 +134,23 @@ class _StrideButtonState extends State<StrideButton> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final bg = switch (widget.variant) {
       StrideButtonVariant.primary => AppColors.primary,
-      StrideButtonVariant.outline => Colors.white,
-      StrideButtonVariant.danger => Colors.white,
+      StrideButtonVariant.outline => colors.surface,
+      StrideButtonVariant.danger => colors.surface,
     };
     final fg = switch (widget.variant) {
       StrideButtonVariant.primary => Colors.white,
-      StrideButtonVariant.outline => AppColors.navy,
+      StrideButtonVariant.outline => colors.ink,
       StrideButtonVariant.danger => AppColors.danger,
     };
     final border = switch (widget.variant) {
       StrideButtonVariant.primary => null,
-      StrideButtonVariant.outline => Border.all(
-        color: AppColors.slate300,
-        width: 1.5,
-      ),
-      StrideButtonVariant.danger => Border.all(
-        color: AppColors.dangerBorder,
-        width: 1.5,
-      ),
+      StrideButtonVariant.outline =>
+        Border.all(color: colors.border, width: 1.5),
+      StrideButtonVariant.danger =>
+        Border.all(color: colors.softDangerBorder, width: 1.5),
     };
 
     return GestureDetector(
@@ -261,10 +258,11 @@ class StrideSegmented<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppColors.segmentedBg,
+        color: colors.segmentedBg,
         borderRadius: BorderRadius.circular(13),
       ),
       child: Row(
@@ -277,9 +275,9 @@ class StrideSegmented<T> extends StatelessWidget {
                 duration: const Duration(milliseconds: 180),
                 height: 36,
                 decoration: BoxDecoration(
-                  color: active ? Colors.white : Colors.transparent,
+                  color: active ? colors.surface : Colors.transparent,
                   borderRadius: BorderRadius.circular(10),
-                  boxShadow: active
+                  boxShadow: active && !colors.isDark
                       ? [
                           BoxShadow(
                             color: AppColors.navy.withValues(alpha: 0.08),
@@ -295,7 +293,7 @@ class StrideSegmented<T> extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: active ? AppColors.navy : AppColors.slate500,
+                    color: active ? colors.ink : colors.inkMuted,
                   ),
                 ),
               ),
@@ -323,6 +321,9 @@ class StrideChipGroup<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final activeTextColor =
+        colors.isDark ? AppColors.primaryLight : AppColors.primaryDeep;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -334,20 +335,20 @@ class StrideChipGroup<T> extends StatelessWidget {
             duration: const Duration(milliseconds: 160),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: active ? AppColors.primarySoft : Colors.white,
+              color: active ? colors.softPrimary : colors.surface,
               borderRadius: BorderRadius.circular(11),
               border: Border.all(
-                color: active ? AppColors.primary : AppColors.border,
+                color: active ? AppColors.primary : colors.border,
               ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (active) ...[
-                  const Icon(
+                  Icon(
                     Icons.check_rounded,
                     size: 15,
-                    color: AppColors.primaryDeep,
+                    color: activeTextColor,
                   ),
                   const SizedBox(width: 4),
                 ],
@@ -356,7 +357,7 @@ class StrideChipGroup<T> extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: active ? AppColors.primaryDeep : AppColors.slate600,
+                    color: active ? activeTextColor : colors.inkMuted,
                   ),
                 ),
               ],
@@ -425,17 +426,18 @@ class CircleIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final btn = GestureDetector(
       onTap: onTap,
       child: Container(
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: colors.surface,
           shape: BoxShape.circle,
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: colors.border),
         ),
-        child: Icon(icon, size: 20, color: AppColors.slate700),
+        child: Icon(icon, size: 20, color: colors.ink),
       ),
     );
     if (tooltip != null) {
@@ -451,20 +453,21 @@ class StrideBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: colors.surface,
           shape: BoxShape.circle,
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: colors.border),
         ),
-        child: const Icon(
+        child: Icon(
           Icons.chevron_left_rounded,
           size: 26,
-          color: AppColors.slate700,
+          color: colors.ink,
         ),
       ),
     );
@@ -487,19 +490,22 @@ class StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: AppColors.borderSoft),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.navy.withValues(alpha: 0.03),
-            blurRadius: 15,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: colors.borderSoft),
+        boxShadow: colors.isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: AppColors.navy.withValues(alpha: 0.03),
+                  blurRadius: 15,
+                  offset: const Offset(0, 4),
+                ),
+              ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -508,7 +514,7 @@ class StatCard extends StatelessWidget {
             width: 30,
             height: 30,
             decoration: BoxDecoration(
-              color: tone.withValues(alpha: 0.12),
+              color: tone.withValues(alpha: colors.isDark ? 0.18 : 0.12),
               borderRadius: BorderRadius.circular(9),
             ),
             child: Icon(icon, size: 17, color: tone),
@@ -516,19 +522,19 @@ class StatCard extends StatelessWidget {
           const SizedBox(height: 9),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
-              color: AppColors.navy,
+              color: colors.ink,
               letterSpacing: -0.4,
             ),
           ),
           const SizedBox(height: 1),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
-              color: AppColors.slate400,
+              color: colors.inkSubtle,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -552,6 +558,7 @@ class ProgressRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return SizedBox(
       width: 74,
       height: 74,
@@ -560,7 +567,10 @@ class ProgressRing extends StatelessWidget {
         children: [
           CustomPaint(
             size: const Size.square(74),
-            painter: _RingPainter(progress.clamp(0.0, 1.0)),
+            painter: _RingPainter(
+              progress.clamp(0.0, 1.0),
+              trackColor: colors.border,
+            ),
           ),
           Column(
             mainAxisSize: MainAxisSize.min,
@@ -570,28 +580,28 @@ class ProgressRing extends StatelessWidget {
                   children: [
                     TextSpan(
                       text: '$completed',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+                        color: colors.ink,
                       ),
                     ),
                     TextSpan(
                       text: '/$total',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.slate400,
+                        color: colors.inkSubtle,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Text(
+              Text(
                 'sessions',
                 style: TextStyle(
                   fontSize: 9,
-                  color: AppColors.slate400,
+                  color: colors.inkSubtle,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -604,8 +614,9 @@ class ProgressRing extends StatelessWidget {
 }
 
 class _RingPainter extends CustomPainter {
-  _RingPainter(this.progress);
+  _RingPainter(this.progress, {required this.trackColor});
   final double progress;
+  final Color trackColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -613,7 +624,7 @@ class _RingPainter extends CustomPainter {
     final radius = size.width / 2 - 5;
 
     final track = Paint()
-      ..color = AppColors.border
+      ..color = trackColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 6.5;
     canvas.drawCircle(center, radius, track);
@@ -635,7 +646,7 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RingPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress || oldDelegate.trackColor != trackColor;
 }
 
 /// Vector street map + live or completed route overlay matching prototype RouteMap.
@@ -657,12 +668,13 @@ class RouteMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: Container(
         height: height,
         width: double.infinity,
-        color: AppColors.mapBg,
+        color: colors.mapBg,
         child: Stack(
           children: [
             Positioned.fill(
@@ -670,6 +682,9 @@ class RouteMap extends StatelessWidget {
                 painter: _RouteMapPainter(
                   progress: progress.clamp(0.05, 1.0),
                   variant: variant,
+                  streetColor: colors.isDark
+                      ? const Color(0xFF233249)
+                      : Colors.white,
                 ),
               ),
             ),
@@ -679,24 +694,24 @@ class RouteMap extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.92),
+                  color: colors.surface.withValues(alpha: 0.92),
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.route_rounded,
                       size: 14,
-                      color: AppColors.slate600,
+                      color: colors.inkMuted,
                     ),
                     const SizedBox(width: 5),
                     Text(
                       label,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.slate600,
+                        color: colors.inkMuted,
                       ),
                     ),
                   ],
@@ -711,10 +726,15 @@ class RouteMap extends StatelessWidget {
 }
 
 class _RouteMapPainter extends CustomPainter {
-  _RouteMapPainter({required this.progress, required this.variant});
+  _RouteMapPainter({
+    required this.progress,
+    required this.variant,
+    required this.streetColor,
+  });
 
   final double progress;
   final int variant;
+  final Color streetColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -724,13 +744,13 @@ class _RouteMapPainter extends CustomPainter {
     canvas.scale(sx, sy);
 
     final streetThick = Paint()
-      ..color = Colors.white
+      ..color = streetColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 13
       ..strokeCap = StrokeCap.round;
 
     final streetThin = Paint()
-      ..color = Colors.white
+      ..color = streetColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 6
       ..strokeCap = StrokeCap.round;
@@ -860,7 +880,9 @@ class _RouteMapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RouteMapPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.variant != variant;
+      oldDelegate.progress != progress ||
+      oldDelegate.variant != variant ||
+      oldDelegate.streetColor != streetColor;
 }
 
 class MiniRouteThumb extends StatelessWidget {
@@ -881,7 +903,7 @@ class MiniRouteThumb extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: AppColors.primarySoft,
+        color: context.colors.softPrimary,
         borderRadius: BorderRadius.circular(11),
       ),
       child: CustomPaint(painter: _MiniRoutePainter(variant)),
@@ -945,6 +967,7 @@ class StrideBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Container(
       height: 80 + MediaQuery.paddingOf(context).bottom,
       padding: EdgeInsets.only(
@@ -953,15 +976,17 @@ class StrideBottomNav extends StatelessWidget {
         bottom: MediaQuery.paddingOf(context).bottom,
       ),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.96),
-        border: const Border(top: BorderSide(color: AppColors.border)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.navy.withValues(alpha: 0.04),
-            blurRadius: 24,
-            offset: const Offset(0, -8),
-          ),
-        ],
+        color: colors.surface.withValues(alpha: 0.96),
+        border: Border(top: BorderSide(color: colors.border)),
+        boxShadow: colors.isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: AppColors.navy.withValues(alpha: 0.04),
+                  blurRadius: 24,
+                  offset: const Offset(0, -8),
+                ),
+              ],
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -983,7 +1008,7 @@ class StrideBottomNav extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: AppColors.primary,
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.canvas, width: 5),
+                        border: Border.all(color: colors.canvas, width: 5),
                         boxShadow: [
                           BoxShadow(
                             color: AppColors.primary.withValues(alpha: 0.28),
@@ -1004,7 +1029,7 @@ class StrideBottomNav extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
-                        color: active ? AppColors.primary : AppColors.slate400,
+                        color: active ? AppColors.primary : colors.inkSubtle,
                       ),
                     ),
                   ],
@@ -1023,7 +1048,7 @@ class StrideBottomNav extends StatelessWidget {
                   Icon(
                     item.icon,
                     size: 22,
-                    color: active ? AppColors.primary : AppColors.slate400,
+                    color: active ? AppColors.primary : colors.inkSubtle,
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -1031,7 +1056,7 @@ class StrideBottomNav extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                      color: active ? AppColors.primary : AppColors.slate400,
+                      color: active ? AppColors.primary : colors.inkSubtle,
                     ),
                   ),
                 ],

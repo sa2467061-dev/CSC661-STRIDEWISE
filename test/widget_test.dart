@@ -8,12 +8,46 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:stridewise/main.dart';
 import 'package:stridewise/models/stride_models.dart';
+import 'package:stridewise/services/auth_service.dart';
 import 'package:stridewise/services/location_service.dart';
 import 'package:stridewise/services/motion_service.dart';
 import 'package:stridewise/services/workout_tracking_service.dart';
 import 'package:stridewise/state/stride_state.dart';
+import 'package:stridewise/theme/app_theme.dart';
 
 import 'workout_tracking_test.dart' show ManualStopwatch;
+
+class _FakeAuthService implements AuthService {
+  _FakeAuthService({
+    this.signInResult,
+    this.signInError,
+  });
+
+  AuthUser? signInResult;
+  Object? signInError;
+  AuthUser? _current;
+  final _controller = StreamController<AuthUser?>.broadcast();
+
+  @override
+  AuthUser? get currentUser => _current;
+
+  @override
+  Stream<AuthUser?> get authStateChanges => _controller.stream;
+
+  @override
+  Future<AuthUser?> signInWithGoogle() async {
+    if (signInError != null) throw signInError!;
+    _current = signInResult;
+    _controller.add(_current);
+    return _current;
+  }
+
+  @override
+  Future<void> signOut() async {
+    _current = null;
+    _controller.add(null);
+  }
+}
 
 /// Fake GPS provider for automated testing.
 /// Does not access actual device GPS.
@@ -177,6 +211,11 @@ void main() {
 
     await tester.pumpAndSettle();
 
+    // Auth step (guest skip)
+    expect(find.text('Sign in to save your stride'), findsOneWidget);
+    await _scrollAndTap(tester, find.text('Continue without account'));
+
+    // Profile step
     expect(find.text('Tell us about you'), findsOneWidget);
 
     await _scrollAndTap(tester, find.text('Continue'));
@@ -582,5 +621,125 @@ void main() {
     // Allow pending local preference
     // writes to complete.
     await Future<void>.delayed(Duration.zero);
+  });
+
+  testWidgets('Google sign-in during onboarding syncs user and reaches Home', (
+    tester,
+  ) async {
+    final fakeAuth = _FakeAuthService(
+      signInResult: const AuthUser(
+        uid: 'u_123',
+        email: 'jane@example.com',
+        displayName: 'Jane Doe',
+      ),
+    );
+
+    await tester.pumpWidget(StrideWiseApp(authService: fakeAuth));
+    await tester.tap(find.text('Tap to begin'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Continue with Google'), findsOneWidget);
+    await _scrollAndTap(
+      tester,
+      find.byKey(const ValueKey('google-sign-in-button')),
+    );
+
+    expect(find.text('Tell us about you'), findsOneWidget);
+    await _scrollAndTap(tester, find.text('Continue'));
+    await _scrollAndTap(tester, find.text('Confirm Goal'));
+
+    expect(find.text('Hi, Jane'), findsOneWidget);
+  });
+
+  testWidgets('Google sign-in failure shows error and sign-out returns to Auth', (
+    tester,
+  ) async {
+    final fakeAuth = _FakeAuthService(
+      signInError: const AuthFailure('Missing SHA-1 configuration'),
+    );
+
+    await tester.pumpWidget(StrideWiseApp(authService: fakeAuth));
+    await tester.tap(find.text('Tap to begin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+
+    await _scrollAndTap(
+      tester,
+      find.byKey(const ValueKey('google-sign-in-button')),
+    );
+    expect(find.text('Missing SHA-1 configuration'), findsOneWidget);
+
+    // Retry with valid account
+    fakeAuth.signInError = null;
+    fakeAuth.signInResult = const AuthUser(
+      uid: 'u_456',
+      email: 'runner@example.com',
+      displayName: 'Sam Runner',
+    );
+    await _scrollAndTap(
+      tester,
+      find.byKey(const ValueKey('google-sign-in-button')),
+    );
+
+    expect(find.text('Tell us about you'), findsOneWidget);
+    await _scrollAndTap(tester, find.text('Continue'));
+    await _scrollAndTap(tester, find.text('Confirm Goal'));
+
+    // Open Settings and verify Google account + Sign out
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('runner@example.com'), findsAtLeastNWidgets(1));
+
+    await _scrollAndTap(tester, find.text('Sign out'));
+    await tester.tap(find.widgetWithText(TextButton, 'Sign out'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sign in to save your stride'), findsOneWidget);
+  });
+
+  testWidgets('Scrollables do not use StretchingOverscrollIndicator', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const StrideWiseApp(startInShell: true));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(StretchingOverscrollIndicator), findsNothing);
+    expect(find.byType(GlowingOverscrollIndicator), findsNothing);
+  });
+
+  testWidgets('Dark mode toggle under Training goal switches app theme', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const StrideWiseApp(startInShell: true));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Training goal'), findsOneWidget);
+    expect(find.text('Dark mode'), findsOneWidget);
+
+    final trainingGoalY = tester.getTopLeft(find.text('Training goal')).dy;
+    final darkModeY = tester.getTopLeft(find.text('Dark mode')).dy;
+    expect(darkModeY, greaterThan(trainingGoalY));
+
+    expect(
+      Theme.of(tester.element(find.text('Settings').first)).brightness,
+      Brightness.light,
+    );
+
+    await _scrollAndTap(tester, find.text('Dark mode'));
+
+    final darkContext = tester.element(find.text('Settings').first);
+    expect(Theme.of(darkContext).brightness, Brightness.dark);
+    expect(darkContext.colors.canvas, StridePalette.dark.canvas);
   });
 }

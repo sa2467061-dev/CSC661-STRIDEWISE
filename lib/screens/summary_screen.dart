@@ -20,11 +20,12 @@ class SummaryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<StrideState>();
+    final colors = context.colors;
     final session = state.selectedSummarySession;
 
     if (session == null) {
       return Scaffold(
-        backgroundColor: AppColors.canvas,
+        backgroundColor: colors.canvas,
         body: SafeArea(
           child: Center(
             child: Column(
@@ -74,7 +75,7 @@ class SummaryScreen extends StatelessWidget {
     ];
 
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: colors.canvas,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
@@ -92,21 +93,21 @@ class SummaryScreen extends StatelessWidget {
                       children: [
                         const EyebrowText('SESSION COMPLETE'),
                         const SizedBox(height: 2),
-                        const Text(
+                        Text(
                           'Great job!',
                           style: TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -1.0,
-                            color: AppColors.navy,
+                            color: colors.ink,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           'A strong finish to ${session.title.toLowerCase()}.',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: AppColors.slate500,
+                            color: colors.inkMuted,
                           ),
                         ),
                       ],
@@ -116,7 +117,7 @@ class SummaryScreen extends StatelessWidget {
                     width: 45,
                     height: 45,
                     decoration: BoxDecoration(
-                      color: AppColors.orangeSoft,
+                      color: colors.softOrange,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: const Icon(
@@ -145,9 +146,9 @@ class SummaryScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: colors.surface,
                   borderRadius: BorderRadius.circular(17),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: colors.border),
                 ),
                 child: GridView.builder(
                   shrinkWrap: true,
@@ -165,10 +166,8 @@ class SummaryScreen extends StatelessWidget {
                       decoration: BoxDecoration(
                         border: isLastCol
                             ? null
-                            : const Border(
-                                right: BorderSide(
-                                  color: AppColors.surfaceMuted,
-                                ),
+                            : Border(
+                                right: BorderSide(color: colors.surfaceMuted),
                               ),
                       ),
                       child: Column(
@@ -176,9 +175,9 @@ class SummaryScreen extends StatelessWidget {
                         children: [
                           Text(
                             item.$1,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10.5,
-                              color: AppColors.slate400,
+                              color: colors.inkSubtle,
                             ),
                           ),
                           const SizedBox(height: 3),
@@ -186,10 +185,10 @@ class SummaryScreen extends StatelessWidget {
                             fit: BoxFit.scaleDown,
                             child: Text(
                               item.$2,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.navy,
+                                color: colors.ink,
                               ),
                             ),
                           ),
@@ -215,12 +214,12 @@ class SummaryScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Splits',
                     style: TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.navy,
+                      color: colors.ink,
                     ),
                   ),
                   Text(
@@ -240,9 +239,9 @@ class SummaryScreen extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: colors.surface,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: colors.border),
                 ),
                 child: Column(
                   children: [
@@ -254,9 +253,9 @@ class SummaryScreen extends StatelessWidget {
                             width: 42,
                             child: Text(
                               'KM',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
-                                color: AppColors.slate400,
+                                color: colors.inkSubtle,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -265,9 +264,9 @@ class SummaryScreen extends StatelessWidget {
                             width: 120,
                             child: Text(
                               'PACE (${state.settings.distanceUnit.paceLabel})',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
-                                color: AppColors.slate400,
+                                color: colors.inkSubtle,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -275,7 +274,19 @@ class SummaryScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    ...session.splits.asMap().entries.map((entry) {
+                    if (session.splits.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: Text(
+                          'No split data recorded',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.inkSubtle,
+                          ),
+                        ),
+                      )
+                    else
+                      ...session.splits.asMap().entries.map((entry) {
                       final i = entry.key;
                       final split = entry.value;
                       final isLast = i == session.splits.length - 1;
@@ -284,9 +295,9 @@ class SummaryScreen extends StatelessWidget {
                         decoration: BoxDecoration(
                           border: isLast
                               ? null
-                              : const Border(
+                              : Border(
                                   bottom: BorderSide(
-                                    color: AppColors.surfaceMuted,
+                                    color: colors.surfaceMuted,
                                   ),
                                 ),
                         ),
@@ -296,9 +307,9 @@ class SummaryScreen extends StatelessWidget {
                               width: 42,
                               child: Text(
                                 split.label,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: AppColors.slate600,
+                                  color: colors.inkMuted,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -312,10 +323,10 @@ class SummaryScreen extends StatelessWidget {
                                       split.paceSecPerKm,
                                       colon: true,
                                     ),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
-                                      color: AppColors.navy,
+                                      color: colors.ink,
                                     ),
                                   ),
                                   if (split.isFastest) ...[
@@ -344,7 +355,7 @@ class SummaryScreen extends StatelessWidget {
                                   decoration: BoxDecoration(
                                     color: split.isFastest
                                         ? AppColors.orange
-                                        : AppColors.primaryBorder,
+                                        : colors.primaryBorder,
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                 ),
@@ -362,25 +373,28 @@ class SummaryScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEEFDF7),
+                  color: colors.softPrimary,
                   borderRadius: BorderRadius.circular(17),
+                  border: colors.isDark
+                      ? Border.all(color: colors.primaryBorder)
+                      : null,
                 ),
                 child: Column(
                   children: [
-                    const Text(
+                    Text(
                       'How did it feel?',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.navy,
+                        color: colors.ink,
                       ),
                     ),
                     const SizedBox(height: 3),
-                    const Text(
+                    Text(
                       'Your feedback fine-tunes the next plan.',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: AppColors.slate500,
+                        color: colors.inkMuted,
                       ),
                     ),
                     const SizedBox(height: 13),
@@ -388,6 +402,9 @@ class SummaryScreen extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: SessionFeel.values.map((feel) {
                         final active = session.feel == feel;
+                        final activeColor = colors.isDark
+                            ? AppColors.primaryLight
+                            : AppColors.primaryDeep;
                         return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 5),
                           child: GestureDetector(
@@ -397,15 +414,15 @@ class SummaryScreen extends StatelessWidget {
                               width: 82,
                               height: 62,
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: colors.surface,
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
                                   color: active
                                       ? AppColors.primary
-                                      : AppColors.primaryBorderLight,
+                                      : colors.border,
                                   width: active ? 1.5 : 1,
                                 ),
-                                boxShadow: active
+                                boxShadow: active && !colors.isDark
                                     ? [
                                         BoxShadow(
                                           color: AppColors.primary.withValues(
@@ -425,8 +442,8 @@ class SummaryScreen extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: 18,
                                       color: active
-                                          ? AppColors.primaryDeep
-                                          : AppColors.slate500,
+                                          ? activeColor
+                                          : colors.inkMuted,
                                     ),
                                   ),
                                   const SizedBox(height: 3),
@@ -438,8 +455,8 @@ class SummaryScreen extends StatelessWidget {
                                           ? FontWeight.w700
                                           : FontWeight.w500,
                                       color: active
-                                          ? AppColors.primaryDeep
-                                          : AppColors.slate500,
+                                          ? activeColor
+                                          : colors.inkMuted,
                                     ),
                                   ),
                                 ],

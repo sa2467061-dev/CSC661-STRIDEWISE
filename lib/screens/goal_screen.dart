@@ -41,8 +41,9 @@ class _ChooseGoalScreenState extends State<ChooseGoalScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: colors.canvas,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
@@ -55,10 +56,10 @@ class _ChooseGoalScreenState extends State<ChooseGoalScreen> {
                   StrideBackButton(onTap: widget.onBack),
                   Text(
                     widget.isOnboarding ? 'Step 2 of 2' : 'Update Goal',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.slate500,
+                      color: colors.inkMuted,
                     ),
                   ),
                 ],
@@ -67,30 +68,33 @@ class _ChooseGoalScreenState extends State<ChooseGoalScreen> {
                 const SizedBox(height: 14),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
-                  child: const LinearProgressIndicator(
+                  child: LinearProgressIndicator(
                     value: 1.0,
                     minHeight: 4,
-                    backgroundColor: AppColors.border,
-                    valueColor: AlwaysStoppedAnimation(AppColors.primary),
+                    backgroundColor: colors.border,
+                    valueColor: const AlwaysStoppedAnimation(AppColors.primary),
                   ),
                 ),
               ],
               const SizedBox(height: 26),
               const EyebrowText('CHOOSE A DIRECTION'),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'What is your focus?',
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -1.0,
-                  color: AppColors.navy,
+                  color: colors.ink,
                 ),
               ),
               const SizedBox(height: 7),
-              const Text(
+              Text(
                 'You can change this anytime as your goals evolve.',
-                style: TextStyle(fontSize: 13.5, color: AppColors.slate500),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: colors.inkMuted,
+                ),
               ),
               const SizedBox(height: 24),
               ...TrainingGoal.values.map((goal) {
@@ -103,10 +107,10 @@ class _ChooseGoalScreenState extends State<ChooseGoalScreen> {
                       duration: const Duration(milliseconds: 180),
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: colors.surface,
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color: selected ? goal.color : AppColors.border,
+                          color: selected ? goal.color : colors.border,
                           width: 1.5,
                         ),
                         boxShadow: selected
@@ -141,18 +145,18 @@ class _ChooseGoalScreenState extends State<ChooseGoalScreen> {
                               children: [
                                 Text(
                                   goal.label,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.navy,
+                                    color: colors.ink,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   goal.description,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
-                                    color: AppColors.slate500,
+                                    color: colors.inkMuted,
                                   ),
                                 ),
                               ],
@@ -182,13 +186,13 @@ class _ChooseGoalScreenState extends State<ChooseGoalScreen> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.blueSoft,
+                  color: colors.softBlue,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    Icon(Icons.bolt_rounded, color: AppColors.blue, size: 20),
-                    SizedBox(width: 12),
+                    const Icon(Icons.bolt_rounded, color: AppColors.blue, size: 20),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -198,15 +202,17 @@ class _ChooseGoalScreenState extends State<ChooseGoalScreen> {
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.blueDeep,
+                              color: colors.isDark
+                                  ? AppColors.blueLight
+                                  : AppColors.blueDeep,
                             ),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
                             'Your plan adjusts after every session.',
                             style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.slate600,
+                              color: colors.inkMuted,
                             ),
                           ),
                         ],

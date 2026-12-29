@@ -12,6 +12,13 @@ enum TrainingGoal {
   final String label;
   final String description;
   final Color color;
+
+  static TrainingGoal fromLabel(String? raw) {
+    return TrainingGoal.values.firstWhere(
+      (g) => g.label.toLowerCase() == (raw ?? '').trim().toLowerCase(),
+      orElse: () => TrainingGoal.endurance,
+    );
+  }
 }
 
 enum ActivityType {
@@ -29,6 +36,13 @@ enum ActivityType {
   final double defaultSpeedKmh;
   final int defaultPaceSecPerKm;
   final double met;
+
+  static ActivityType fromLabel(String? raw) {
+    return ActivityType.values.firstWhere(
+      (a) => a.label.toLowerCase() == (raw ?? '').trim().toLowerCase(),
+      orElse: () => ActivityType.jog,
+    );
+  }
 }
 
 enum FitnessLevel {
@@ -38,6 +52,13 @@ enum FitnessLevel {
 
   const FitnessLevel(this.label);
   final String label;
+
+  static FitnessLevel fromLabel(String? raw) {
+    return FitnessLevel.values.firstWhere(
+      (f) => f.label.toLowerCase() == (raw ?? '').trim().toLowerCase(),
+      orElse: () => FitnessLevel.beginner,
+    );
+  }
 }
 
 enum TargetType {
@@ -46,6 +67,13 @@ enum TargetType {
 
   const TargetType(this.label);
   final String label;
+
+  static TargetType fromLabel(String? raw) {
+    return TargetType.values.firstWhere(
+      (t) => t.label.toLowerCase() == (raw ?? '').trim().toLowerCase(),
+      orElse: () => TargetType.time,
+    );
+  }
 }
 
 enum SessionFeel {
@@ -56,6 +84,13 @@ enum SessionFeel {
   const SessionFeel(this.label, this.face);
   final String label;
   final String face;
+
+  static SessionFeel fromLabel(String? raw) {
+    return SessionFeel.values.firstWhere(
+      (f) => f.label.toLowerCase() == (raw ?? '').trim().toLowerCase(),
+      orElse: () => SessionFeel.justRight,
+    );
+  }
 }
 
 enum PlanSessionStatus {
@@ -66,6 +101,13 @@ enum PlanSessionStatus {
 
   const PlanSessionStatus(this.label);
   final String label;
+
+  static PlanSessionStatus fromLabel(String? raw) {
+    return PlanSessionStatus.values.firstWhere(
+      (s) => s.label.toLowerCase() == (raw ?? '').trim().toLowerCase(),
+      orElse: () => PlanSessionStatus.upcoming,
+    );
+  }
 }
 
 enum DistanceUnit {
@@ -143,6 +185,19 @@ class UserProfile {
     );
   }
 
+  factory UserProfile.fromJson(Map<String, dynamic> json) {
+    return UserProfile(
+      name: (json['name'] as String?) ?? 'Alex Morgan',
+      fitnessLevel: FitnessLevel.fromLabel(json['fitnessLevel'] as String?),
+      preferredActivity:
+          ActivityType.fromLabel(json['preferredActivity'] as String?),
+      ageRange: (json['ageRange'] as String?) ?? '30–44',
+      weightKg: (json['weightKg'] as num?)?.toInt() ?? 72,
+      heightCm: (json['heightCm'] as num?)?.toInt() ?? 175,
+      goal: TrainingGoal.fromLabel(json['goal'] as String?),
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'name': name,
     'fitnessLevel': fitnessLevel.label,
@@ -152,6 +207,48 @@ class UserProfile {
     'heightCm': heightCm,
     'goal': goal.label,
   };
+}
+
+class RoutePreset {
+  const RoutePreset({
+    required this.id,
+    required this.name,
+    required this.distanceKm,
+    required this.elevationGainM,
+    required this.surface,
+    required this.gpsAccuracyM,
+    required this.routeVariant,
+  });
+
+  final String id;
+  final String name;
+  final double distanceKm;
+  final int elevationGainM;
+  final String surface;
+  final int gpsAccuracyM;
+  final int routeVariant;
+
+  factory RoutePreset.fromJson(Map<String, dynamic> json) {
+    return RoutePreset(
+      id: (json['id'] as String?) ?? 'r_riverside',
+      name: (json['name'] as String?) ?? 'Riverside Loop',
+      distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 4.5,
+      elevationGainM: (json['elevationGainM'] as num?)?.toInt() ?? 24,
+      surface: (json['surface'] as String?) ?? 'Paved path',
+      gpsAccuracyM: (json['gpsAccuracyM'] as num?)?.toInt() ?? 4,
+      routeVariant: (json['routeVariant'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'distanceKm': distanceKm,
+        'elevationGainM': elevationGainM,
+        'surface': surface,
+        'gpsAccuracyM': gpsAccuracyM,
+        'routeVariant': routeVariant,
+      };
 }
 
 class SplitRecord {
@@ -172,6 +269,28 @@ class SplitRecord {
   final double distanceMeters;
   final int? durationSeconds;
   final bool isComplete;
+
+  factory SplitRecord.fromJson(Map<String, dynamic> json) {
+    return SplitRecord(
+      label: (json['label'] as String?) ?? '1',
+      paceSecPerKm: ((json['paceSecPerKm'] ?? json['pace']) as num?)?.toInt(),
+      relativeSpeed: (json['relativeSpeed'] as num?)?.toDouble() ?? 0.8,
+      isFastest: (json['isFastest'] as bool?) ?? false,
+      distanceMeters: (json['distanceMeters'] as num?)?.toDouble() ?? 1000,
+      durationSeconds: (json['durationSeconds'] as num?)?.toInt(),
+      isComplete: (json['isComplete'] as bool?) ?? true,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'label': label,
+        'paceSecPerKm': paceSecPerKm,
+        'relativeSpeed': relativeSpeed,
+        'isFastest': isFastest,
+        'distanceMeters': distanceMeters,
+        'durationSeconds': durationSeconds,
+        'isComplete': isComplete,
+      };
 }
 
 class WorkoutSession {
@@ -525,6 +644,8 @@ class PlannedSession {
     required this.activity,
     required this.targetType,
     required this.targetValue,
+    this.dayIndex = 0,
+    this.routeId = 'r_riverside',
     this.reminderEnabled = true,
     this.date,
   });
@@ -539,6 +660,8 @@ class PlannedSession {
   final ActivityType activity;
   final TargetType targetType;
   final double targetValue;
+  final int dayIndex;
+  final String routeId;
   final bool reminderEnabled;
 
   /// UTC calendar-day key (not an event timestamp).
@@ -552,6 +675,8 @@ class PlannedSession {
     ActivityType? activity,
     TargetType? targetType,
     double? targetValue,
+    int? dayIndex,
+    String? routeId,
     bool? reminderEnabled,
   }) {
     return PlannedSession(
@@ -565,10 +690,107 @@ class PlannedSession {
       activity: activity ?? this.activity,
       targetType: targetType ?? this.targetType,
       targetValue: targetValue ?? this.targetValue,
+      dayIndex: dayIndex ?? this.dayIndex,
+      routeId: routeId ?? this.routeId,
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
       date: date,
     );
   }
+
+  factory PlannedSession.fromJson(Map<String, dynamic> json) {
+    return PlannedSession(
+      id: (json['id'] as String?) ?? 'p1',
+      dayIndex: (json['dayIndex'] as num?)?.toInt() ?? 0,
+      dayShort: (json['dayShort'] as String?) ?? 'MON',
+      dateNumber: (json['dateNumber'] as String?) ?? '24',
+      title: (json['title'] as String?) ?? 'Easy jog',
+      meta: (json['meta'] as String?) ?? '30 min · 4.0 km',
+      status: PlanSessionStatus.fromLabel(json['status'] as String?),
+      accentColor: _colorFromHex((json['accentHex'] as String?) ?? '#10B981'),
+      activity: ActivityType.fromLabel(json['activity'] as String?),
+      targetType: TargetType.fromLabel(json['targetType'] as String?),
+      targetValue: (json['targetValue'] as num?)?.toDouble() ?? 30,
+      routeId: (json['routeId'] as String?) ?? 'r_riverside',
+      reminderEnabled: (json['reminderEnabled'] as bool?) ?? true,
+    );
+  }
+
+  static Color _colorFromHex(String hex) {
+    final cleaned = hex.replaceFirst('#', '');
+    final value = int.tryParse(cleaned, radix: 16) ?? 0x10B981;
+    return Color(0xFF000000 | value);
+  }
+}
+
+class TrainingWeekPlan {
+  const TrainingWeekPlan({
+    required this.weekOffset,
+    required this.weekNumber,
+    required this.phaseLabel,
+    required this.rangeLabel,
+    required this.startDate,
+    required this.sessions,
+  });
+
+  final int weekOffset;
+  final int weekNumber;
+  final String phaseLabel;
+  final String rangeLabel;
+  final DateTime startDate;
+  final List<PlannedSession> sessions;
+
+  TrainingWeekPlan copyWith({List<PlannedSession>? sessions}) {
+    return TrainingWeekPlan(
+      weekOffset: weekOffset,
+      weekNumber: weekNumber,
+      phaseLabel: phaseLabel,
+      rangeLabel: rangeLabel,
+      startDate: startDate,
+      sessions: sessions ?? this.sessions,
+    );
+  }
+
+  factory TrainingWeekPlan.fromJson(Map<String, dynamic> json) {
+    final rawSessions = (json['sessions'] as List<dynamic>?) ?? const [];
+    return TrainingWeekPlan(
+      weekOffset: (json['weekOffset'] as num?)?.toInt() ?? 0,
+      weekNumber: (json['weekNumber'] as num?)?.toInt() ?? 3,
+      phaseLabel: (json['phaseLabel'] as String?) ?? 'WEEK 3 · BUILD',
+      rangeLabel: (json['rangeLabel'] as String?) ?? '24–30 June',
+      startDate:
+          DateTime.tryParse((json['startIsoDate'] as String?) ?? '') ??
+              DateTime(2026, 6, 24),
+      sessions: rawSessions
+          .map((item) => PlannedSession.fromJson(item as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+}
+
+class PacePoint {
+  const PacePoint({
+    required this.label,
+    required this.normalizedY,
+    required this.paceSecPerKm,
+  });
+
+  final String label;
+  final double normalizedY;
+  final int paceSecPerKm;
+}
+
+class DailyDistanceBar {
+  const DailyDistanceBar({
+    required this.dayLetter,
+    required this.distanceKm,
+    required this.normalizedHeight,
+    this.isHighlighted = false,
+  });
+
+  final String dayLetter;
+  final double distanceKm;
+  final double normalizedHeight;
+  final bool isHighlighted;
 }
 
 class BadgeItem {
@@ -601,6 +823,7 @@ class CoachSettings {
     this.distanceUnit = DistanceUnit.kilometres,
     this.remindersEnabled = true,
     this.reminderTime = const TimeOfDay(hour: 7, minute: 30),
+    this.darkMode = false,
   });
 
   final bool voiceEnabled;
@@ -611,6 +834,7 @@ class CoachSettings {
   final DistanceUnit distanceUnit;
   final bool remindersEnabled;
   final TimeOfDay reminderTime;
+  final bool darkMode;
 
   CoachSettings copyWith({
     bool? voiceEnabled,
@@ -621,6 +845,7 @@ class CoachSettings {
     DistanceUnit? distanceUnit,
     bool? remindersEnabled,
     TimeOfDay? reminderTime,
+    bool? darkMode,
   }) {
     return CoachSettings(
       voiceEnabled: voiceEnabled ?? this.voiceEnabled,
@@ -631,6 +856,7 @@ class CoachSettings {
       distanceUnit: distanceUnit ?? this.distanceUnit,
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
       reminderTime: reminderTime ?? this.reminderTime,
+      darkMode: darkMode ?? this.darkMode,
     );
   }
 }

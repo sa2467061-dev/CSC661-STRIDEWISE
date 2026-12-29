@@ -25,11 +25,13 @@ class MainShell extends StatelessWidget {
     this.locationService,
     this.motionSource,
     this.trackingServiceFactory,
+    this.onSignedOut,
   });
 
   final LocationService? locationService;
   final MotionSource? motionSource;
   final WorkoutTrackingService Function()? trackingServiceFactory;
+  final VoidCallback? onSignedOut;
 
   void _openGoalPicker(BuildContext context) {
     Navigator.of(context).push(
@@ -168,14 +170,16 @@ class MainShell extends StatelessWidget {
         onStartCountdown: () => _startCountdownFlow(context),
         onOpenSettings: () => state.setTab(4),
       ),
-
       ProgressScreen(onOpenSummary: (id) => _openSummary(context, id)),
 
-      SettingsScreen(onChangeGoal: () => _openGoalPicker(context)),
+      SettingsScreen(
+        onChangeGoal: () => _openGoalPicker(context),
+        onSignedOut: onSignedOut,
+      ),
     ];
 
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: context.colors.canvas,
       body: SafeArea(
         bottom: false,
         child: Stack(

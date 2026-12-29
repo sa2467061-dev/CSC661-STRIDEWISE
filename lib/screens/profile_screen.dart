@@ -62,24 +62,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: colors.canvas,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  StrideLogo(compact: true),
+                  const StrideLogo(compact: true),
                   Text(
                     'Step 1 of 2',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.slate500,
+                      color: colors.inkMuted,
                     ),
                   ),
                 ],
@@ -87,29 +88,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 14),
               ClipRRect(
                 borderRadius: BorderRadius.circular(4),
-                child: const LinearProgressIndicator(
+                child: LinearProgressIndicator(
                   value: 0.5,
                   minHeight: 4,
-                  backgroundColor: AppColors.border,
-                  valueColor: AlwaysStoppedAnimation(AppColors.primary),
+                  backgroundColor: colors.border,
+                  valueColor: const AlwaysStoppedAnimation(AppColors.primary),
                 ),
               ),
               const SizedBox(height: 26),
               const EyebrowText('PERSONALISE YOUR PLAN'),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Tell us about you',
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -1.0,
-                  color: AppColors.navy,
+                  color: colors.ink,
                 ),
               ),
               const SizedBox(height: 7),
-              const Text(
+              Text(
                 'This helps us set the right starting pace.',
-                style: TextStyle(fontSize: 13.5, color: AppColors.slate500),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: colors.inkMuted,
+                ),
               ),
               const SizedBox(height: 26),
               const _FieldLabel('Fitness level'),
@@ -137,19 +141,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(height: 22),
               RichText(
-                text: const TextSpan(
+                text: TextSpan(
                   text: 'Measurements ',
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.navy,
+                    color: colors.ink,
                   ),
                   children: [
                     TextSpan(
                       text: 'Optional',
                       style: TextStyle(
                         fontWeight: FontWeight.w500,
-                        color: AppColors.slate400,
+                        color: colors.inkSubtle,
                       ),
                     ),
                   ],
@@ -217,14 +221,15 @@ class _FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13.5,
           fontWeight: FontWeight.w700,
-          color: AppColors.navy,
+          color: colors.ink,
         ),
       ),
     );
@@ -244,13 +249,14 @@ class _MeasurementField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Container(
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: colors.border),
       ),
       child: Row(
         children: [
@@ -263,18 +269,18 @@ class _MeasurementField extends StatelessWidget {
                 hintText: hint,
                 isDense: true,
               ),
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w700,
                 fontSize: 15,
-                color: AppColors.navy,
+                color: colors.ink,
               ),
             ),
           ),
           Text(
             unit,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
-              color: AppColors.slate400,
+              color: colors.inkSubtle,
               fontWeight: FontWeight.w600,
             ),
           ),

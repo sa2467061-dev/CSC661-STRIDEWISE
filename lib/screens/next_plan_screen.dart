@@ -31,6 +31,9 @@ class NextPlanScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<StrideState>();
+    final colors = context.colors;
+    final badgeTextColor =
+        colors.isDark ? AppColors.primaryLight : AppColors.primaryDark;
     final plan = state.suggestedRecommendation;
 
     final isTime = plan.targetType == TargetType.time;
@@ -54,7 +57,7 @@ class NextPlanScreen extends StatelessWidget {
         : 'STEADY TRAINING';
 
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: colors.canvas,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
@@ -71,15 +74,15 @@ class NextPlanScreen extends StatelessWidget {
                       vertical: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.primarySoft,
+                      color: colors.softPrimary,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       status,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.primaryDark,
+                        color: badgeTextColor,
                       ),
                     ),
                   ),
@@ -91,23 +94,21 @@ class NextPlanScreen extends StatelessWidget {
               const EyebrowText('PERSONALISED FOR YOU'),
 
               const SizedBox(height: 4),
-
-              const Text(
+              Text(
                 'Your next session',
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: -1,
-                  color: AppColors.navy,
+                  letterSpacing: -1.0,
+                  color: colors.ink,
                 ),
               ),
 
               const SizedBox(height: 6),
-
-              const Text(
+              Text(
                 'Based on your recorded workouts, '
                 'training goal and feedback.',
-                style: TextStyle(fontSize: 13.5, color: AppColors.slate500),
+                style: TextStyle(fontSize: 13.5, color: colors.inkMuted),
               ),
 
               const SizedBox(height: 20),
@@ -115,9 +116,9 @@ class NextPlanScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: colors.surface,
                   borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: colors.border),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -128,15 +129,15 @@ class NextPlanScreen extends StatelessWidget {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.primarySoft,
+                        color: colors.softPrimary,
                         borderRadius: BorderRadius.circular(7),
                       ),
                       child: Text(
                         state.profile.goal.label.toUpperCase(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.primaryDark,
+                          color: badgeTextColor,
                         ),
                       ),
                     ),
@@ -145,10 +146,10 @@ class NextPlanScreen extends StatelessWidget {
 
                     Text(
                       plan.title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 21,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.navy,
+                        color: colors.ink,
                       ),
                     ),
 
@@ -156,9 +157,9 @@ class NextPlanScreen extends StatelessWidget {
 
                     Text(
                       plan.subtitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: AppColors.slate500,
+                        color: colors.inkMuted,
                       ),
                     ),
 
@@ -288,9 +289,9 @@ class NextPlanScreen extends StatelessWidget {
                                 child: Text(
                                   '${entry.key + 1}. '
                                   '${entry.value.label}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11.5,
-                                    color: AppColors.navy,
+                                    color: colors.ink,
                                   ),
                                 ),
                               ),
@@ -299,9 +300,9 @@ class NextPlanScreen extends StatelessWidget {
                                 StrideState.formatDuration(
                                   entry.value.durationSeconds,
                                 ),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
-                                  color: AppColors.slate500,
+                                  color: colors.inkMuted,
                                 ),
                               ),
                             ],
@@ -313,13 +314,12 @@ class NextPlanScreen extends StatelessWidget {
               ),
 
               const SizedBox(height: 13),
-
               _ExplanationCard(
                 title: 'Why this plan?',
                 description: plan.whyText,
                 icon: Icons.bolt_rounded,
                 iconColor: AppColors.orange,
-                background: AppColors.orangeSoft,
+                background: colors.softOrange,
               ),
 
               const SizedBox(height: 12),
@@ -329,7 +329,7 @@ class NextPlanScreen extends StatelessWidget {
                 description: plan.recoveryNote,
                 icon: Icons.favorite_border_rounded,
                 iconColor: AppColors.primary,
-                background: Colors.white,
+                background: colors.surface,
               ),
 
               const SizedBox(height: 20),
@@ -379,6 +379,7 @@ class _MetricRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Row(
       children: [
         Icon(icon, size: 22, color: color),
@@ -391,17 +392,17 @@ class _MetricRow extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: const TextStyle(fontSize: 11, color: AppColors.slate400),
+                style: TextStyle(fontSize: 11, color: colors.inkSubtle),
               ),
 
               const SizedBox(height: 3),
 
               Text(
                 value,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.navy,
+                  color: colors.ink,
                 ),
               ),
             ],
@@ -429,6 +430,7 @@ class _ExplanationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -448,10 +450,10 @@ class _ExplanationCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.navy,
+                    color: colors.ink,
                   ),
                 ),
 
@@ -459,10 +461,10 @@ class _ExplanationCard extends StatelessWidget {
 
                 Text(
                   description,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     height: 1.45,
-                    color: AppColors.slate600,
+                    color: colors.inkMuted,
                   ),
                 ),
               ],

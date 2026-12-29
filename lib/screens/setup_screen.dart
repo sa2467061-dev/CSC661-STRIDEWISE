@@ -21,7 +21,7 @@ class SetupScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<StrideState>();
-
+    final colors = context.colors;
     final isTime = state.setupTargetType == TargetType.time;
 
     final step = isTime ? 5.0 : 0.5;
@@ -50,18 +50,18 @@ class SetupScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  EyebrowText('READY WHEN YOU ARE'),
-                  SizedBox(height: 4),
+                  const EyebrowText('READY WHEN YOU ARE'),
+                  const SizedBox(height: 4),
                   Text(
                     'New Session',
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.9,
-                      color: AppColors.navy,
+                      color: colors.ink,
                     ),
                   ),
                 ],
@@ -73,7 +73,6 @@ class SetupScreen extends StatelessWidget {
               ),
             ],
           ),
-
           const SizedBox(height: 18),
 
           // Suggested plan
@@ -82,9 +81,9 @@ class SetupScreen extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.all(13),
               decoration: BoxDecoration(
-                color: AppColors.primarySoft,
+                color: colors.softPrimary,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.primaryBorder),
+                border: Border.all(color: colors.primaryBorder),
               ),
               child: Row(
                 children: [
@@ -92,7 +91,7 @@ class SetupScreen extends StatelessWidget {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: colors.surface,
                       borderRadius: BorderRadius.circular(11),
                     ),
                     child: const Icon(
@@ -101,39 +100,33 @@ class SetupScreen extends StatelessWidget {
                       size: 20,
                     ),
                   ),
-
                   const SizedBox(width: 11),
-
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Follow suggested plan',
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.navy,
+                            color: colors.ink,
                           ),
                         ),
-
                         const SizedBox(height: 2),
-
                         Text(
-                          '${suggested.title} · '
-                          '${suggested.meta}',
-                          style: const TextStyle(
+                          '${suggested.title} · ${suggested.meta}',
+                          style: TextStyle(
                             fontSize: 11.5,
-                            color: AppColors.slate500,
+                            color: colors.inkMuted,
                           ),
                         ),
                       ],
                     ),
                   ),
-
-                  const Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
-                    color: AppColors.slate500,
+                    color: colors.inkMuted,
                     size: 20,
                   ),
                 ],
@@ -144,12 +137,12 @@ class SetupScreen extends StatelessWidget {
           const SizedBox(height: 18),
 
           // Activity selection
-          const Text(
+          Text(
             'Activity',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: AppColors.navy,
+              color: colors.ink,
             ),
           ),
 
@@ -163,14 +156,13 @@ class SetupScreen extends StatelessWidget {
           ),
 
           const SizedBox(height: 18),
-
           // Target type selection
-          const Text(
+          Text(
             'Target type',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: AppColors.navy,
+              color: colors.ink,
             ),
           ),
 
@@ -189,9 +181,9 @@ class SetupScreen extends StatelessWidget {
           Container(
             height: 112,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: colors.surface,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: colors.border),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -201,7 +193,6 @@ class SetupScreen extends StatelessWidget {
                   icon: Icons.remove_rounded,
                   onTap: () => state.adjustSetupTarget(-step),
                 ),
-
                 Flexible(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -210,20 +201,20 @@ class SetupScreen extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         child: Text(
                           formattedTarget,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 37,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -1.5,
-                            color: AppColors.navy,
+                            color: colors.ink,
                           ),
                         ),
                       ),
 
                       Text(
                         unitLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: AppColors.slate400,
+                          color: colors.inkSubtle,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -351,9 +342,9 @@ class SetupScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: colors.surface,
               borderRadius: BorderRadius.circular(17),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: colors.border),
             ),
             child: Column(
               children: [
@@ -364,9 +355,7 @@ class SetupScreen extends StatelessWidget {
                   value: state.setupVoice,
                   onToggle: state.toggleSetupVoice,
                 ),
-
-                const Divider(height: 1, color: AppColors.surfaceMuted),
-
+                Divider(height: 1, color: colors.surfaceMuted),
                 _OptionRow(
                   icon: Icons.vibration_rounded,
                   title: 'Vibration',
@@ -374,9 +363,7 @@ class SetupScreen extends StatelessWidget {
                   value: state.setupVibration,
                   onToggle: state.toggleSetupVibration,
                 ),
-
-                const Divider(height: 1, color: AppColors.surfaceMuted),
-
+                Divider(height: 1, color: colors.surfaceMuted),
                 _OptionRow(
                   icon: Icons.pause_rounded,
                   title: 'Auto-pause',
@@ -391,23 +378,23 @@ class SetupScreen extends StatelessWidget {
           const SizedBox(height: 14),
 
           // GPS information
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 3),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
             child: Row(
               children: [
                 Icon(
                   Icons.gps_fixed_rounded,
-                  color: AppColors.slate500,
+                  color: colors.inkMuted,
                   size: 16,
                 ),
 
-                SizedBox(width: 8),
+                const SizedBox(width: 8),
 
                 Expanded(
                   child: Text(
                     'Keep StrideWise open until GPS recording starts. '
                     'Android can then continue an active workout with the screen locked.',
-                    style: TextStyle(fontSize: 11.5, color: AppColors.slate500),
+                    style: TextStyle(fontSize: 11.5, color: colors.inkMuted),
                   ),
                 ),
               ],
@@ -446,16 +433,17 @@ class _StepperButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         width: 44,
         height: 44,
-        decoration: const BoxDecoration(
-          color: AppColors.surfaceMuted,
+        decoration: BoxDecoration(
+          color: colors.surfaceMuted,
           shape: BoxShape.circle,
         ),
-        child: Icon(icon, size: 22, color: AppColors.slate600),
+        child: Icon(icon, size: 22, color: colors.inkMuted),
       ),
     );
   }
@@ -479,12 +467,12 @@ class _OptionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return SizedBox(
       height: 60,
       child: Row(
         children: [
-          Icon(icon, size: 20, color: AppColors.slate500),
-
+          Icon(icon, size: 20, color: colors.inkMuted),
           const SizedBox(width: 11),
 
           Expanded(
@@ -494,18 +482,18 @@ class _OptionRow extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.navy,
+                    color: colors.ink,
                   ),
                 ),
 
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: AppColors.slate400,
+                    color: colors.inkSubtle,
                   ),
                 ),
               ],

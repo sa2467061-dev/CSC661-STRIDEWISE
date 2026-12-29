@@ -7,9 +7,13 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  cloud_firestore: ^7.2.0
+  firebase_auth: ^7.1.0
+  firebase_core: ^5.2.0
   flutter:
     sdk: flutter
   geolocator: ^14.2.0
+  google_sign_in: ^7.2.0
   material_ui: ^1.1.0
   flutter_tts: ^4.2.3
   shared_preferences: ^2.5.3
@@ -29,3 +33,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/favicon.png
+    - assets/data/stridewise_dataset.json

@@ -54,9 +54,10 @@ class ProgressScreen extends StatelessWidget {
   }
 
   void _showAllBadges(BuildContext context, List<BadgeItem> badges) {
+    final colors = context.colors;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: colors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -67,12 +68,12 @@ class ProgressScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'All Milestones & Badges',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.navy,
+                  color: colors.ink,
                 ),
               ),
               const SizedBox(height: 14),
@@ -83,7 +84,9 @@ class ProgressScreen extends StatelessWidget {
                     width: 42,
                     height: 42,
                     decoration: BoxDecoration(
-                      color: b.softColor,
+                      color: colors.isDark
+                          ? b.color.withValues(alpha: 0.18)
+                          : b.softColor,
                       shape: BoxShape.circle,
                     ),
                     child: Icon(b.icon, color: b.color),
@@ -97,7 +100,7 @@ class ProgressScreen extends StatelessWidget {
                     b.unlocked
                         ? Icons.check_circle_rounded
                         : Icons.lock_outline_rounded,
-                    color: b.unlocked ? AppColors.primary : AppColors.slate300,
+                    color: b.unlocked ? AppColors.primary : colors.border,
                   ),
                 ),
               ),
@@ -111,6 +114,7 @@ class ProgressScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<StrideState>();
+    final colors = context.colors;
     final isProgressTab = state.progressSubTab == 0;
     final analytics = state.analytics;
     final sessions = analytics.forRange(state.progressRange);
@@ -128,18 +132,18 @@ class ProgressScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  EyebrowText('YOUR JOURNEY'),
-                  SizedBox(height: 4),
+                  const EyebrowText('YOUR JOURNEY'),
+                  const SizedBox(height: 4),
                   Text(
                     'Progress',
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.9,
-                      color: AppColors.navy,
+                      color: colors.ink,
                     ),
                   ),
                 ],
@@ -154,8 +158,8 @@ class ProgressScreen extends StatelessWidget {
           const SizedBox(height: 12),
           Container(
             height: 42,
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: AppColors.border)),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: colors.border)),
             ),
             child: Row(
               children: [
@@ -223,94 +227,138 @@ class ProgressScreen extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   'Badges',
                   style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.navy,
+                    color: colors.ink,
                   ),
                 ),
-                GestureDetector(
-                  onTap: () => _showAllBadges(context, state.badges),
-                  child: const Text(
-                    'See all',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
+                if (state.badges.isNotEmpty)
+                  GestureDetector(
+                    onTap: () => _showAllBadges(context, state.badges),
+                    child: const Text(
+                      'See all',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
             const SizedBox(height: 10),
-            SizedBox(
-              height: 118,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: state.badges.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 9),
-                itemBuilder: (context, index) {
-                  final b = state.badges[index];
-                  return Container(
-                    width: 112,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(15),
-                      border: Border.all(color: AppColors.border),
+            if (state.badges.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.workspace_premium_outlined,
+                      size: 30,
+                      color: colors.inkSubtle,
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: b.softColor,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(b.icon, color: b.color, size: 22),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          b.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.navy,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          b.subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            color: b.unlocked
-                                ? AppColors.primaryDark
-                                : AppColors.slate400,
-                            fontWeight: b.unlocked
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 8),
+                    Text(
+                      'No badges earned yet',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
                     ),
-                  );
-                },
+                    const SizedBox(height: 3),
+                    Text(
+                      'Complete your first workout to start unlocking milestones.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: colors.inkSubtle,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              SizedBox(
+                height: 118,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: state.badges.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 9),
+                  itemBuilder: (context, index) {
+                    final b = state.badges[index];
+                    return Container(
+                      width: 112,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(color: colors.border),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: colors.isDark
+                                  ? b.color.withValues(alpha: 0.18)
+                                  : b.softColor,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(b.icon, color: b.color, size: 22),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            b.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: colors.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            b.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              color: b.unlocked
+                                  ? (colors.isDark
+                                      ? AppColors.primaryLight
+                                      : AppColors.primaryDark)
+                                  : colors.inkSubtle,
+                              fontWeight: b.unlocked
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
           ] else ...[
             Container(
               padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
               decoration: BoxDecoration(
-                color: AppColors.navy,
+                color: colors.heroStart,
                 borderRadius: BorderRadius.circular(17),
+                border: colors.isDark ? Border.all(color: colors.border) : null,
               ),
               child: Row(
                 children: [
@@ -340,29 +388,29 @@ class ProgressScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: colors.surface,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: colors.border),
                 ),
-                child: const Column(
+                child: Column(
                   children: [
                     Icon(
                       Icons.directions_run_rounded,
                       size: 34,
-                      color: AppColors.slate300,
+                      color: colors.inkSubtle,
                     ),
-                    SizedBox(height: 8),
+                    const SizedBox(height: 8),
                     Text(
                       'No sessions in this period',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: AppColors.navy,
+                        color: colors.ink,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
                       'Choose another range or record a workout.',
-                      style: TextStyle(fontSize: 12, color: AppColors.slate400),
+                      style: TextStyle(fontSize: 12, color: colors.inkSubtle),
                     ),
                   ],
                 ),
@@ -376,9 +424,9 @@ class ProgressScreen extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: colors.surface,
                         borderRadius: BorderRadius.circular(15),
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: colors.border),
                       ),
                       child: Row(
                         children: [
@@ -414,18 +462,18 @@ class ProgressScreen extends StatelessWidget {
                                   s.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.navy,
+                                    color: colors.ink,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   '${state.formatDistanceWithUnit(s.distanceKm, decimals: 1)} · ${StrideState.formatDuration(s.activeDurationSeconds ?? s.durationSeconds)}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
-                                    color: AppColors.slate400,
+                                    color: colors.inkSubtle,
                                   ),
                                 ),
                               ],
@@ -437,18 +485,18 @@ class ProgressScreen extends StatelessWidget {
                                 s.avgPaceSecPerKm,
                                 colon: true,
                               ),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.navy,
+                                color: colors.ink,
                               ),
                               children: [
                                 TextSpan(
                                   text:
                                       '/${state.settings.distanceUnit.shortUnit}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 9.5,
-                                    color: AppColors.slate400,
+                                    color: colors.inkSubtle,
                                   ),
                                 ),
                               ],
@@ -505,7 +553,7 @@ class _TopTabButton extends StatelessWidget {
             style: TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
-              color: active ? AppColors.navy : AppColors.slate400,
+              color: active ? context.colors.ink : context.colors.inkSubtle,
             ),
           ),
         ),
@@ -534,36 +582,37 @@ class _AnalyticsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final maximum = values.whereType<double>().fold<double>(
       0,
       (a, b) => math.max(a, b),
     );
-    const small = TextStyle(fontSize: 10, color: AppColors.slate500);
+    final small = TextStyle(fontSize: 10, color: colors.inkMuted);
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: colors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10,
-              color: AppColors.slate500,
+              color: colors.inkMuted,
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
-              color: AppColors.navy,
+              color: colors.ink,
             ),
           ),
           const SizedBox(height: 4),
@@ -615,7 +664,7 @@ class _AnalyticsCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Dates show the start of each period (day/month).',
             style: small,
           ),

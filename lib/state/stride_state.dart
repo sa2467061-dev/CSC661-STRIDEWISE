@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +13,7 @@ import '../algorithms/weekly_planner.dart';
 import '../models/gps_sample.dart';
 import '../models/stride_models.dart';
 import '../models/training_recommendation.dart';
+import '../services/auth_service.dart';
 import '../services/preference_codec.dart';
 import '../services/reminder_scheduler.dart';
 import '../theme/app_theme.dart';
@@ -23,16 +25,35 @@ class StrideState extends ChangeNotifier {
     bool demoMode = false,
     DateTime Function()? now,
     ReminderScheduler? reminderScheduler,
+    AuthService? authService,
   }) : _demoMode = demoMode,
        _now = now ?? DateTime.now,
-       _reminderScheduler = reminderScheduler {
+       _reminderScheduler = reminderScheduler,
+       _authService =
+           authService ??
+           (Firebase.apps.isNotEmpty
+               ? FirebaseGoogleAuthService()
+               : NoopAuthService()) {
     if (demoMode) {
       _profile = _profile.copyWith(name: 'Alex Morgan');
       _seedInitialData();
     } else {
       _sessions = [];
     }
+    _authUser = _authService.currentUser;
+    _syncProfileFromAuth(_authUser);
+    _authSubscription = _authService.authStateChanges.listen((user) {
+      _authUser = user;
+      _syncProfileFromAuth(user);
+      notifyListeners();
+    });
   }
+
+  final AuthService _authService;
+  StreamSubscription<AuthUser?>? _authSubscription;
+  AuthUser? _authUser;
+  bool _isAuthBusy = false;
+  String? _authError;
 
   UserProfile _profile = const UserProfile(
     name: '',
@@ -43,7 +64,6 @@ class StrideState extends ChangeNotifier {
     heightCm: 175,
     goal: TrainingGoal.endurance,
   );
-
   CoachSettings _settings = const CoachSettings();
   bool _onboardingCompleted = false;
   bool _disposed = false;
@@ -100,6 +120,7 @@ class StrideState extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _authSubscription?.cancel();
     super.dispose();
   }
 
@@ -265,13 +286,13 @@ class StrideState extends ChangeNotifier {
   bool _setupVoice = true;
   bool _setupVibration = true;
   bool _setupAutoPause = true;
+  RoutePreset? _selectedRoute;
 
   // Training and history
   final bool _demoMode;
   final DateTime Function() _now;
 
   final int _weeklyTargetSessions = 3;
-
   int _selectedWeekOffset = 0;
   int? _selectedDayIndex;
 
@@ -279,9 +300,9 @@ class StrideState extends ChangeNotifier {
 
   int _progressSubTab = 0;
 
+  final List<RoutePreset> _routes = [];
   List<WorkoutSession> _sessions = [];
   final Set<String> _mutedCalendarDays = {};
-
   String? _selectedSummarySessionId;
 
   // Profile and settings getters
@@ -290,6 +311,10 @@ class StrideState extends ChangeNotifier {
   CoachSettings get settings => _settings;
 
   int get currentTab => _currentTab;
+  AuthUser? get authUser => _authUser;
+  bool get isSignedIn => _authUser != null;
+  bool get isAuthBusy => _isAuthBusy;
+  String? get authError => _authError;
 
   // Setup getters
   ActivityType get setupActivity => _setupActivity;
@@ -303,6 +328,7 @@ class StrideState extends ChangeNotifier {
   bool get setupVibration => _setupVibration;
 
   bool get setupAutoPause => _setupAutoPause;
+  RoutePreset? get selectedRoute => _selectedRoute;
 
   // Progress getters
   WorkoutAnalytics get analytics => WorkoutAnalytics(
@@ -329,6 +355,7 @@ class StrideState extends ChangeNotifier {
 
   int get progressSubTab => _progressSubTab;
 
+  List<RoutePreset> get routes => List.unmodifiable(_routes);
   List<WorkoutSession> get sessions => List.unmodifiable(_sessions);
 
   List<PlannedSession> get weekSessions =>
@@ -511,7 +538,13 @@ class StrideState extends ChangeNotifier {
           WorkoutAnalytics.distance(s) >= 5.0,
     );
 
+    final total10k = totalDistanceKm >= 10.0;
+
     final streakDone = longest >= 7;
+
+    final earlyBird = rows.any(
+      (s) => WorkoutAnalytics.activeSeconds(s) > 0 && s.recordedAt.hour < 8,
+    );
 
     final tenSessions = recorded >= 10;
 
@@ -535,21 +568,41 @@ class StrideState extends ChangeNotifier {
         icon: Icons.flag_rounded,
       ),
       BadgeItem(
+        id: 'total_10k',
+        title: '10K Milestone',
+        subtitle: total10k
+            ? 'Unlocked'
+            : '${formatDistanceWithUnit(max(0.1, 10.0 - totalDistanceKm), decimals: 1)} to go',
+        unlocked: total10k,
+        color: AppColors.primary,
+        softColor: AppColors.primarySoft,
+        icon: Icons.route_rounded,
+      ),
+      BadgeItem(
         id: 'streak_7',
         title: '7-Day Streak',
         subtitle: streakDone ? 'Unlocked' : '${max(1, 7 - longest)} days to go',
         unlocked: streakDone,
-        color: AppColors.primary,
-        softColor: AppColors.primarySoft,
+        color: AppColors.orange,
+        softColor: AppColors.orangeSoft,
         icon: Icons.local_fire_department_rounded,
+      ),
+      BadgeItem(
+        id: 'early_bird',
+        title: 'Early Bird',
+        subtitle: earlyBird ? 'Unlocked' : 'Run before 8:00 AM',
+        unlocked: earlyBird,
+        color: AppColors.blue,
+        softColor: AppColors.blueSoft,
+        icon: Icons.wb_sunny_rounded,
       ),
       BadgeItem(
         id: 'ten_club',
         title: '10 Sessions',
         subtitle: tenSessions ? 'Unlocked' : '${max(1, 10 - recorded)} left',
         unlocked: tenSessions,
-        color: AppColors.blue,
-        softColor: AppColors.blueSoft,
+        color: AppColors.primary,
+        softColor: AppColors.primarySoft,
         icon: Icons.workspace_premium_rounded,
       ),
     ];
@@ -704,7 +757,6 @@ class StrideState extends ChangeNotifier {
         preferredActivity != _profile.preferredActivity;
     final fitnessChanged =
         fitnessLevel != null && fitnessLevel != _profile.fitnessLevel;
-
     _profile = _profile.copyWith(
       name: name,
       fitnessLevel: fitnessLevel,
@@ -752,7 +804,6 @@ class StrideState extends ChangeNotifier {
     if (_setupTargetType == type) return;
 
     _setupTargetType = type;
-
     _setupRecommendation = null;
 
     if (type == TargetType.time) {
@@ -762,7 +813,6 @@ class StrideState extends ChangeNotifier {
           ? 4.5
           : 4.5 / 1.609344;
     }
-
     notifyListeners();
   }
 
@@ -806,7 +856,6 @@ class StrideState extends ChangeNotifier {
     final plan = suggestedRecommendation;
     if (plan.isRestDay) return;
     _applyRecommendation(plan);
-
     _currentTab = 2;
 
     notifyListeners();
@@ -876,7 +925,6 @@ class StrideState extends ChangeNotifier {
   void setWeekOffset(int delta) {
     _selectedWeekOffset = (_selectedWeekOffset + delta).clamp(-4, 4);
     _selectedDayIndex = null;
-
     notifyListeners();
   }
 
@@ -933,7 +981,6 @@ class StrideState extends ChangeNotifier {
     // be recalculated using the latest feedback.
     _acceptedRecommendation = null;
     _setupRecommendation = null;
-
     notifyListeners();
 
     _persistSessions();
@@ -1028,7 +1075,6 @@ class StrideState extends ChangeNotifier {
     ];
 
     final shortDate = '${now.day} ${months[now.month - 1]}';
-
     final appliedPlan = _setupRecommendation;
 
     final sessionTitle = appliedPlan != null && appliedPlan.activity == activity
@@ -1242,6 +1288,12 @@ class StrideState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void toggleDarkMode() {
+    _settings = _settings.copyWith(darkMode: !_settings.darkMode);
+    _persistPreferences();
+    notifyListeners();
+  }
+
   // Export and reset
   String exportDataJson() {
     return const JsonEncoder.withIndent('  ').convert({
@@ -1305,5 +1357,66 @@ class StrideState extends ChangeNotifier {
     final s = (seconds % 60).toString().padLeft(2, '0');
 
     return '$m:$s';
+  }
+
+  void _syncProfileFromAuth(AuthUser? user) {
+    final displayName = user?.displayName?.trim();
+    if (displayName != null &&
+        displayName.isNotEmpty &&
+        (_profile.name.isEmpty || _profile.name == 'Alex Morgan')) {
+      _profile = _profile.copyWith(name: displayName);
+    }
+  }
+
+  void clearAuthError() {
+    if (_authError == null) return;
+    _authError = null;
+    notifyListeners();
+  }
+
+  Future<bool> signInWithGoogle() async {
+    if (_isAuthBusy) return false;
+    _isAuthBusy = true;
+    _authError = null;
+    notifyListeners();
+
+    try {
+      final user = await _authService.signInWithGoogle();
+      if (user != null) {
+        _authUser = user;
+        _syncProfileFromAuth(user);
+        _persistPreferences();
+        return true;
+      }
+      return false;
+    } on AuthFailure catch (e) {
+      _authError = e.message;
+      return false;
+    } catch (_) {
+      _authError = 'Could not sign in with Google. Please try again.';
+      return false;
+    } finally {
+      _isAuthBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> signOut() async {
+    if (_isAuthBusy) return;
+    _isAuthBusy = true;
+    _authError = null;
+    notifyListeners();
+
+    try {
+      await _authService.signOut();
+      _authUser = null;
+    } on AuthFailure catch (e) {
+      _authError = e.message;
+    } catch (_) {
+      _authError = 'Could not sign out. Please try again.';
+    } finally {
+      _isAuthBusy = false;
+      notifyListeners();
+    }
   }
 }
