@@ -60,6 +60,7 @@ class PreferenceCodec {
     'remindersEnabled': settings.remindersEnabled,
     'reminderHour': settings.reminderTime.hour,
     'reminderMinute': settings.reminderTime.minute,
+    'darkMode': settings.darkMode,
   };
 
   static CoachSettings settingsFromJson(
@@ -108,6 +109,7 @@ class PreferenceCodec {
               minute < 60
           ? TimeOfDay(hour: hour, minute: minute)
           : fallback.reminderTime,
+      darkMode: flag(json['darkMode'], fallback.darkMode),
     );
   }
 

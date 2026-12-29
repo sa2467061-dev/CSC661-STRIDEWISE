@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "789144915343",
+    "project_id": "stridewise-6ce71",
+    "storage_bucket": "stridewise-6ce71.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:789144915343:android:f722463ad2501c00964ffa",
+        "android_client_info": {
+          "package_name": "com.example.stridewise"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "789144915343-aok528meangi7ahpclfmkr8s2dldfgg6.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.stridewise",
+            "certificate_hash": "f860cc7213320087c3754a10537ead1248e6e3bb"
+          }
+        },
+        {
+          "client_id": "789144915343-7440sv6n83pkddfp94p53s7cde238iu4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDfJnhOpdjmogqrNp9XtQol25Z73zI2KfU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "789144915343-7440sv6n83pkddfp94p53s7cde238iu4.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -24,11 +24,10 @@ class StrideState extends ChangeNotifier {
   StrideState({
     bool demoMode = false,
     DateTime Function()? now,
-    ReminderScheduler? reminderScheduler,
+    this._reminderScheduler,
     AuthService? authService,
   }) : _demoMode = demoMode,
        _now = now ?? DateTime.now,
-       _reminderScheduler = reminderScheduler,
        _authService =
            authService ??
            (Firebase.apps.isNotEmpty

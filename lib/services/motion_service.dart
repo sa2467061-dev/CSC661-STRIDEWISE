@@ -28,7 +28,7 @@ class AndroidMotionSource implements MotionSource {
 
 /// One instance per workout. GPS remains independent of motion permission.
 class MotionService {
-  MotionService({required MotionSource source}) : _source = source;
+  MotionService({required this._source});
 
   final MotionSource _source;
   final SessionStepCounter _counter = SessionStepCounter();
