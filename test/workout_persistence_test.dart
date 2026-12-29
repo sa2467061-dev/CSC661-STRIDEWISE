@@ -58,6 +58,50 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  test('new distance targets are canonical despite display unit changes', () {
+    final state = StrideState();
+    addTearDown(state.dispose);
+    state.setDistanceUnit(DistanceUnit.kilometres);
+    final workout = state.finishActiveSession(
+      elapsedSeconds: 600,
+      activeDurationSeconds: 600,
+      totalElapsedSeconds: 660,
+      distanceKm: 1.609344,
+      activity: ActivityType.jog,
+      targetType: TargetType.distance,
+      targetValue: 1,
+      targetDistanceUnit: DistanceUnit.miles,
+    );
+    expect(workout.targetValue, closeTo(1.609344, 1e-9));
+    expect(workout.targetDistanceUnit, DistanceUnit.kilometres);
+    expect(workout.completionRatio, closeTo(1, 1e-9));
+    expect(workout.durationSeconds, 600);
+    expect(workout.totalElapsedSeconds, 660);
+    final decoded = WorkoutSession.fromJson(workout.toJson());
+    expect(decoded.totalElapsedSeconds, 660);
+    expect(decoded.targetDistanceUnit, DistanceUnit.kilometres);
+    expect(decoded.targetValue, workout.targetValue);
+    final feedback = decoded.copyWith(feel: SessionFeel.easy);
+    expect(feedback.targetDistanceUnit, DistanceUnit.kilometres);
+    expect(feedback.totalElapsedSeconds, 660);
+  });
+
+  test('legacy distance target unit stays unknown without inventing conversion', () {
+    final state = StrideState();
+    addTearDown(state.dispose);
+    final json = recordWorkout(state).toJson()
+      ..['schemaVersion'] = 3
+      ..['targetType'] = TargetType.distance.label
+      ..['targetValue'] = 2.0
+      ..remove('targetDistanceUnit');
+    final decoded = WorkoutSession.fromJson(json);
+    expect(decoded.targetValue, 2.0);
+    expect(decoded.targetDistanceUnit, isNull);
+    final again = WorkoutSession.fromJson(decoded.toJson());
+    expect(again.targetValue, 2.0);
+    expect(again.targetDistanceUnit, isNull);
+  });
+
   test('route and split data survive JSON round trip', () {
     final state = StrideState();
 

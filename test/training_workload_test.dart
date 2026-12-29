@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stridewise/algorithms/training_plan_engine.dart';
 import 'package:stridewise/models/stride_models.dart';
@@ -348,8 +349,8 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        home: StrideScope(
-          state: state,
+        home: ChangeNotifierProvider<StrideState>.value(
+          value: state,
           child: NextPlanScreen(
             onBack: () {},
             onAccept: () => fail('Rest must not be accepted'),

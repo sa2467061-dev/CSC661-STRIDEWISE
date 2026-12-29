@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../services/location_service.dart';
 import '../services/motion_service.dart';
+import '../services/workout_tracking_service.dart';
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/stride_widgets.dart';
@@ -18,10 +20,16 @@ import 'setup_screen.dart';
 import 'summary_screen.dart';
 
 class MainShell extends StatelessWidget {
-  const MainShell({super.key, this.locationService, this.motionSource});
+  const MainShell({
+    super.key,
+    this.locationService,
+    this.motionSource,
+    this.trackingServiceFactory,
+  });
 
   final LocationService? locationService;
   final MotionSource? motionSource;
+  final WorkoutTrackingService Function()? trackingServiceFactory;
 
   void _openGoalPicker(BuildContext context) {
     Navigator.of(context).push(
@@ -36,7 +44,7 @@ class MainShell extends StatelessWidget {
   }
 
   void _openSummary(BuildContext context, String sessionId) {
-    StrideScope.read(context).selectSummarySession(sessionId);
+    context.read<StrideState>().selectSummarySession(sessionId);
 
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -49,7 +57,7 @@ class MainShell extends StatelessWidget {
   }
 
   void _openNextPlan(BuildContext context, {bool popToShellOnDone = false}) {
-    final state = StrideScope.read(context);
+    final state = context.read<StrideState>();
 
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -81,7 +89,7 @@ class MainShell extends StatelessWidget {
 
   void _startCountdownFlow(BuildContext context) {
     final nav = Navigator.of(context);
-    final state = StrideScope.read(context);
+    final state = context.read<StrideState>();
     if (!state.setupPrescriptionIsCurrent) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -104,6 +112,7 @@ class MainShell extends StatelessWidget {
                 builder: (activeCtx) => ActiveScreen(
                   locationService: locationService,
                   motionSource: motionSource,
+                  trackingService: trackingServiceFactory?.call(),
 
                   onDiscard: () {
                     nav.popUntil((route) => route.isFirst);
@@ -138,7 +147,7 @@ class MainShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = StrideScope.of(context);
+    final state = context.watch<StrideState>();
     final tab = state.currentTab;
 
     final pages = [

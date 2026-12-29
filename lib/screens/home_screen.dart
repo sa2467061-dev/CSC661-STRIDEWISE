@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
@@ -49,7 +50,7 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = StrideScope.of(context);
+    final state = context.watch<StrideState>();
     final nextSession = state.nextPlannedSession;
     final last = state.lastSession;
     final completed = state.completedSessionsThisWeek;
@@ -65,30 +66,33 @@ class HomeScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _formattedToday(),
-                    style: const TextStyle(
-                      color: AppColors.slate400,
-                      fontSize: 10,
-                      letterSpacing: 1.1,
-                      fontWeight: FontWeight.w700,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _formattedToday(),
+                      style: const TextStyle(
+                        color: AppColors.slate400,
+                        fontSize: 10,
+                        letterSpacing: 1.1,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Hi, ${state.profile.firstName}',
-                    style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.9,
-                      color: AppColors.navy,
+                    const SizedBox(height: 2),
+                    Text(
+                      'Hi, ${state.profile.firstName}',
+                      style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.9,
+                        color: AppColors.navy,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: 12),
               GestureDetector(
                 onTap: onOpenSettings,
                 child: Stack(

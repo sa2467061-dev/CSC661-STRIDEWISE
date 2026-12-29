@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -12,15 +13,21 @@ import '../models/gps_sample.dart';
 import '../models/stride_models.dart';
 import '../models/training_recommendation.dart';
 import '../services/preference_codec.dart';
+import '../services/reminder_scheduler.dart';
 import '../theme/app_theme.dart';
 import '../utils/pace_calculator.dart';
 
 /// Central state for StrideWise.
 class StrideState extends ChangeNotifier {
-  StrideState({bool demoMode = false, DateTime Function()? now})
-    : _demoMode = demoMode,
-      _now = now ?? DateTime.now {
+  StrideState({
+    bool demoMode = false,
+    DateTime Function()? now,
+    ReminderScheduler? reminderScheduler,
+  }) : _demoMode = demoMode,
+       _now = now ?? DateTime.now,
+       _reminderScheduler = reminderScheduler {
     if (demoMode) {
+      _profile = _profile.copyWith(name: 'Alex Morgan');
       _seedInitialData();
     } else {
       _sessions = [];
@@ -28,7 +35,7 @@ class StrideState extends ChangeNotifier {
   }
 
   UserProfile _profile = const UserProfile(
-    name: 'Alex Morgan',
+    name: '',
     fitnessLevel: FitnessLevel.beginner,
     preferredActivity: ActivityType.jog,
     ageRange: '30–44',
@@ -41,6 +48,53 @@ class StrideState extends ChangeNotifier {
   bool _onboardingCompleted = false;
   bool _disposed = false;
   bool get onboardingCompleted => _onboardingCompleted;
+  final ReminderScheduler? _reminderScheduler;
+  ReminderResult _reminderResult = const ReminderResult(
+    ReminderStatus.unavailable,
+  );
+  int _reminderRevision = 0;
+  ReminderResult get reminderResult => _reminderResult;
+  String get reminderStatusLabel {
+    if (!_settings.remindersEnabled) return 'Reminders off';
+    return switch (_reminderResult.status) {
+      ReminderStatus.unavailable => 'Notifications unavailable',
+      ReminderStatus.off => 'Reminders off',
+      ReminderStatus.permissionRequired => 'Tap to allow notifications',
+      ReminderStatus.noUpcoming => 'No upcoming reminders this week',
+      ReminderStatus.scheduled =>
+        '${_reminderResult.count} scheduled this week (approximate time)',
+      ReminderStatus.failed => 'Could not sync reminders. Tap to retry.',
+    };
+  }
+
+  List<WorkoutReminder> get upcomingReminders => WorkoutReminder.fromPlan(
+    rows: _weekSessionsFor(0),
+    time: _settings.reminderTime,
+    now: _now(),
+    enabled: !_demoMode && _onboardingCompleted && _settings.remindersEnabled,
+  );
+
+  Future<void> refreshReminders({bool requestPermission = false}) async {
+    final scheduler = _reminderScheduler;
+    if (_disposed || _demoMode || scheduler == null) return;
+    final revision = ++_reminderRevision;
+    await flushSessionHistory();
+    if (_disposed || (revision != _reminderRevision && !requestPermission)) {
+      return;
+    }
+    final result = await scheduler.sync(
+      enabled: _onboardingCompleted && _settings.remindersEnabled,
+      desired: upcomingReminders,
+      requestPermission: requestPermission,
+    );
+    if (_disposed || revision != _reminderRevision) return;
+    if (result.status != _reminderResult.status ||
+        result.count != _reminderResult.count) {
+      _reminderResult = result;
+      notifyListeners();
+    }
+  }
+
   static const _preferencesKey = 'stridewise_preferences_v1';
 
   @override
@@ -96,6 +150,20 @@ class StrideState extends ChangeNotifier {
         );
       }
       _onboardingCompleted = data['onboardingCompleted'] == true;
+      _mutedCalendarDays.clear();
+      final muted = data['mutedCalendarDays'];
+      if (muted is List) {
+        final today = WorkoutAnalytics.dayKey(_now());
+        for (final value in muted.whereType<String>()) {
+          if (!value.startsWith('suggestion:')) continue;
+          final date = DateTime.tryParse(value.substring('suggestion:'.length));
+          if (date != null &&
+              !date.isBefore(today) &&
+              value == 'suggestion:${date.toUtc().toIso8601String()}') {
+            _mutedCalendarDays.add(value);
+          }
+        }
+      }
       _setupActivity = _profile.preferredActivity;
       _setupVoice = _settings.voiceEnabled;
       _setupVibration = _settings.vibrationEnabled;
@@ -125,6 +193,11 @@ class StrideState extends ChangeNotifier {
   // Use the same serial queue as workout history writes.
   Future<void> _persistPreferences() {
     if (_demoMode) return Future<void>.value();
+    final today = WorkoutAnalytics.dayKey(_now());
+    _mutedCalendarDays.removeWhere((id) {
+      final date = DateTime.tryParse(id.substring('suggestion:'.length));
+      return date == null || date.isBefore(today);
+    });
     final plan = _acceptedRecommendation;
     final encoded = jsonEncode({
       'schemaVersion': 1,
@@ -133,6 +206,7 @@ class StrideState extends ChangeNotifier {
       'onboardingCompleted': _onboardingCompleted,
       'acceptedPlan': plan == null ? null : PreferenceCodec.planToJson(plan),
       'historySignature': _historySignature(),
+      'mutedCalendarDays': _mutedCalendarDays.toList()..sort(),
     });
     _pendingSessionWrite = _pendingSessionWrite.then<void>((_) async {
       try {
@@ -144,6 +218,10 @@ class StrideState extends ChangeNotifier {
         debugPrint('StrideWise preferences write failed: $error');
       }
     });
+    // Reconcile after the history/preferences queue has written the snapshot.
+    if (_reminderScheduler != null) {
+      unawaited(refreshReminders());
+    }
     return _pendingSessionWrite;
   }
 
@@ -253,9 +331,12 @@ class StrideState extends ChangeNotifier {
 
   List<WorkoutSession> get sessions => List.unmodifiable(_sessions);
 
-  List<PlannedSession> get weekSessions {
+  List<PlannedSession> get weekSessions =>
+      _weekSessionsFor(_selectedWeekOffset);
+
+  List<PlannedSession> _weekSessionsFor(int offset) {
     final data = analytics;
-    final start = selectedWeekStart;
+    final start = WeeklyPlanner.weekStart(_now(), offset: offset);
     final records = WeeklyPlanner.recordsForWeek(data, start);
     final days = const WeeklyPlanner().suggestedDays(
       analytics: data,
@@ -289,9 +370,7 @@ class StrideState extends ChangeNotifier {
           ),
         );
       }
-      if (workouts.isNotEmpty ||
-          date.isBefore(data.today) ||
-          _selectedWeekOffset != 0) {
+      if (workouts.isNotEmpty || date.isBefore(data.today) || offset != 0) {
         continue;
       }
       final id = 'suggestion:${date.toIso8601String()}';
@@ -818,6 +897,7 @@ class StrideState extends ChangeNotifier {
       return;
     }
     if (!_mutedCalendarDays.add(planId)) _mutedCalendarDays.remove(planId);
+    _persistPreferences();
     notifyListeners();
   }
 
@@ -866,11 +946,13 @@ class StrideState extends ChangeNotifier {
     required double distanceKm,
     required ActivityType activity,
     int? activeDurationSeconds,
+    int? totalElapsedSeconds,
     List<List<GpsSample>> routeSegments = const [],
     String trackingQuality = 'unknown',
     List<SplitRecord>? splits,
     TargetType? targetType,
     double? targetValue,
+    DistanceUnit? targetDistanceUnit,
     int? plannedFastPaceSecPerKm,
     int? observedSteps,
   }) {
@@ -883,28 +965,32 @@ class StrideState extends ChangeNotifier {
     final meters = safeDistance * 1000;
 
     final activeSeconds = max(0, activeDurationSeconds ?? safeSeconds);
+    final totalSeconds = max(activeSeconds, totalElapsedSeconds ?? safeSeconds);
 
     final avgPace = PaceCalculator.average(
       activeSeconds: activeSeconds,
       distanceMeters: meters,
     );
 
-    // Calculate actual target completion.
+    // Store new distance targets in kilometres, independent of display units.
+    double? canonicalTarget;
+    DistanceUnit? storedTargetUnit;
     double? completionRatio;
 
     if (targetValue != null && targetValue.isFinite && targetValue > 0) {
       if (targetType == TargetType.time) {
-        final targetSeconds = targetValue * 60;
-
-        completionRatio = activeSeconds / targetSeconds;
+        canonicalTarget = targetValue;
+        completionRatio = activeSeconds / (targetValue * 60);
       } else if (targetType == TargetType.distance) {
-        final targetMeters =
-            targetValue *
-            (_settings.distanceUnit == DistanceUnit.kilometres
-                ? 1000
-                : 1609.344);
-
-        completionRatio = meters / targetMeters;
+        final unit = targetDistanceUnit ?? _settings.distanceUnit;
+        final km = unit == DistanceUnit.kilometres
+            ? targetValue
+            : targetValue * 1.609344;
+        if (km.isFinite && km > 0) {
+          canonicalTarget = km;
+          storedTargetUnit = DistanceUnit.kilometres;
+          completionRatio = safeDistance / km;
+        }
       }
     }
 
@@ -969,13 +1055,14 @@ class StrideState extends ChangeNotifier {
       routeVariant: 0,
       routeName: 'Recorded GPS route',
       activeDurationSeconds: activeSeconds,
-      totalElapsedSeconds: safeSeconds,
+      totalElapsedSeconds: totalSeconds,
       routeSegments: routeSegments,
       trackingQuality: trackingQuality,
       isDemo: false,
       feedbackSubmitted: false,
       targetType: targetType,
-      targetValue: targetValue,
+      targetValue: canonicalTarget,
+      targetDistanceUnit: storedTargetUnit,
       completionRatio: completionRatio,
       trainingGoal: _profile.goal,
       plannedFastPaceSecPerKm: plannedFastPaceSecPerKm,
@@ -1218,33 +1305,5 @@ class StrideState extends ChangeNotifier {
     final s = (seconds % 60).toString().padLeft(2, '0');
 
     return '$m:$s';
-  }
-}
-
-/// Provides StrideState throughout the widget tree.
-class StrideScope extends InheritedNotifier<StrideState> {
-  const StrideScope({
-    super.key,
-    required StrideState state,
-    required super.child,
-  }) : super(notifier: state);
-
-  static StrideState of(BuildContext context) {
-    final scope = context.dependOnInheritedWidgetOfExactType<StrideScope>();
-
-    assert(scope != null, 'No StrideScope found in context');
-
-    return scope!.notifier!;
-  }
-
-  static StrideState read(BuildContext context) {
-    final element = context
-        .getElementForInheritedWidgetOfExactType<StrideScope>();
-
-    final widget = element?.widget as StrideScope?;
-
-    assert(widget != null, 'No StrideScope found in context');
-
-    return widget!.notifier!;
   }
 }

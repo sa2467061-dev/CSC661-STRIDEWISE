@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../state/stride_state.dart';
 import '../theme/app_theme.dart';
@@ -43,7 +44,7 @@ class _CountdownScreenState extends State<CountdownScreen> {
   }
 
   void _triggerHaptic() {
-    if (StrideScope.read(context).setupVibration) {
+    if (context.read<StrideState>().setupVibration) {
       HapticFeedback.mediumImpact();
     }
   }

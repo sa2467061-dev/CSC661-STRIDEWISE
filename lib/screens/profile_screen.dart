@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
@@ -26,7 +27,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    final state = StrideScope.read(context);
+    final state = context.read<StrideState>();
     _level = state.profile.fitnessLevel;
     _activity = state.profile.preferredActivity;
     _age = state.profile.ageRange;
@@ -46,7 +47,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _submit() {
-    final state = StrideScope.read(context);
+    final state = context.read<StrideState>();
     final weight = int.tryParse(_weightController.text.trim()) ?? 72;
     final height = int.tryParse(_heightController.text.trim()) ?? 175;
     state.updateProfile(

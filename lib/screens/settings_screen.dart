@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
@@ -82,9 +83,7 @@ class SettingsScreen extends StatelessWidget {
             FilledButton(
               onPressed: () {
                 state.updateProfile(
-                  name: nameCtrl.text.trim().isEmpty
-                      ? 'Alex Morgan'
-                      : nameCtrl.text.trim(),
+                  name: nameCtrl.text.trim(),
                   weightKg:
                       int.tryParse(weightCtrl.text.trim()) ??
                       state.profile.weightKg,
@@ -145,13 +144,26 @@ class SettingsScreen extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Export My Data'),
+        title: const Text('Export data as JSON'),
         content: SizedBox(
           width: double.maxFinite,
           child: SingleChildScrollView(
-            child: SelectableText(
-              json,
-              style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'This export contains personal profile information and GPS '
+                  'route coordinates. Copy only if you intend to share or '
+                  'save them securely. Other apps may access clipboard data '
+                  'where the operating system permits.',
+                ),
+                const SizedBox(height: 12),
+                SelectableText(
+                  json,
+                  style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                ),
+              ],
             ),
           ),
         ),
@@ -179,9 +191,10 @@ class SettingsScreen extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete all data?'),
+        title: const Text('Delete workout history?'),
         content: const Text(
-          'This will permanently clear your recorded sessions and streak.',
+          'This clears workout history, streaks, accepted plans and session '
+          'reminder preferences. Your profile and general settings are kept.',
         ),
         actions: [
           TextButton(
@@ -226,7 +239,7 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = StrideScope.of(context);
+    final state = context.watch<StrideState>();
     final settings = state.settings;
 
     return SingleChildScrollView(
@@ -281,7 +294,9 @@ class SettingsScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        state.profile.name,
+                        state.profile.name.trim().isEmpty
+                            ? 'Runner'
+                            : state.profile.name,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 15,
@@ -462,7 +477,6 @@ class SettingsScreen extends StatelessWidget {
                 _SettingRow(
                   icon: Icons.schedule_rounded,
                   title: 'Preferred time',
-                  isLast: true,
                   trailing: Text(
                     settings.reminderTime.format(context),
                     style: const TextStyle(
@@ -481,6 +495,20 @@ class SettingsScreen extends StatelessWidget {
                     }
                   },
                 ),
+              if (settings.remindersEnabled)
+                _SettingRow(
+                  icon: Icons.notifications_active_outlined,
+                  title: 'Notification status',
+                  subtitle: state.reminderStatusLabel,
+                  isLast: true,
+                  onTap: () async {
+                    await state.refreshReminders(requestPermission: true);
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(state.reminderStatusLabel)),
+                    );
+                  },
+                ),
             ],
           ),
           _SectionGroup(
@@ -489,11 +517,12 @@ class SettingsScreen extends StatelessWidget {
               _SettingRow(
                 icon: Icons.download_rounded,
                 title: 'Export my data',
+                subtitle: 'Copy JSON including location data',
                 onTap: () => _showExportDialog(context, state),
               ),
               _SettingRow(
                 icon: Icons.delete_outline_rounded,
-                title: 'Delete all data',
+                title: 'Delete workout history',
                 danger: true,
                 isLast: true,
                 onTap: () => _confirmDeleteData(context, state),
@@ -506,7 +535,7 @@ class SettingsScreen extends StatelessWidget {
               _SettingRow(
                 icon: Icons.info_outline_rounded,
                 title: 'About StrideWise',
-                subtitle: 'Version 1.0.0',
+                subtitle: 'Version 0.1.0',
                 onTap: () => _showInfoDialog(
                   context,
                   title: 'About StrideWise',

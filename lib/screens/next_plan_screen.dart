@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
@@ -29,7 +30,7 @@ class NextPlanScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = StrideScope.of(context);
+    final state = context.watch<StrideState>();
     final plan = state.suggestedRecommendation;
 
     final isTime = plan.targetType == TargetType.time;

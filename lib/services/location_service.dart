@@ -1,6 +1,46 @@
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 class LocationService {
+  /// A location foreground service must be started while the app is visible.
+  bool get requiresForegroundStart =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Only the active workout stream uses a foreground service. Initial GPS
+  /// acquisition stays a normal one-shot location request.
+  static LocationSettings workoutSettings({
+    required TargetPlatform platform,
+    required bool isWeb,
+  }) {
+    if (!isWeb && platform == TargetPlatform.android) {
+      return AndroidSettings(
+        accuracy: LocationAccuracy.best,
+        distanceFilter: 0,
+        intervalDuration: const Duration(seconds: 1),
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'StrideWise workout',
+          notificationText:
+              'Workout session open. Return to StrideWise to pause or finish.',
+          notificationChannelName: 'Active workout',
+          enableWakeLock: true,
+          enableWifiLock: false,
+          setOngoing: true,
+        ),
+      );
+    }
+    return const LocationSettings(
+      accuracy: LocationAccuracy.best,
+      distanceFilter: 0,
+    );
+  }
+
+  /// Do not replay old cached locations as fresh background movement.
+  static bool isFreshWorkoutPosition(Position position, DateTime now) {
+    final age = now.difference(position.timestamp);
+    return age >= const Duration(seconds: -5) &&
+        age <= const Duration(seconds: 15);
+  }
+
   Future<bool> ensureServiceEnabled() {
     return Geolocator.isLocationServiceEnabled();
   }
@@ -39,9 +79,7 @@ class LocationService {
         return null;
       }
 
-      final age = DateTime.now().difference(position.timestamp);
-
-      if (age.inSeconds > 15 || age.inSeconds < -5) {
+      if (!isFreshWorkoutPosition(position, DateTime.now())) {
         return null;
       }
 
@@ -53,11 +91,11 @@ class LocationService {
 
   Stream<Position> startPositionStream({void Function(Object error)? onError}) {
     final stream = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.best,
-        distanceFilter: 0,
+      locationSettings: workoutSettings(
+        platform: defaultTargetPlatform,
+        isWeb: kIsWeb,
       ),
-    );
+    ).where((position) => isFreshWorkoutPosition(position, DateTime.now()));
 
     if (onError == null) {
       return stream;

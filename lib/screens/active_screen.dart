@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart' hide ActivityType;
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../algorithms/auto_pause_engine.dart';
 import '../algorithms/motion_metrics.dart';
 import '../algorithms/pace_coaching_engine.dart';
 import '../models/stride_models.dart';
 import '../models/training_recommendation.dart';
 import '../models/workout_tracking_snapshot.dart';
+import '../services/acceleration_source.dart';
 import '../services/coaching_service.dart';
 import '../services/location_service.dart';
 import '../services/motion_service.dart';
@@ -26,6 +29,9 @@ class ActiveScreen extends StatefulWidget {
     this.locationService,
     this.trackingService,
     this.motionSource,
+    this.accelerationSource,
+    this.autoPauseClock,
+    this.sensorWallClock,
   });
 
   final VoidCallback onFinish;
@@ -36,13 +42,33 @@ class ActiveScreen extends StatefulWidget {
 
   final WorkoutTrackingService? trackingService;
   final MotionSource? motionSource;
+  final AccelerationSource? accelerationSource;
+  final Duration Function()? autoPauseClock;
+  final DateTime Function()? sensorWallClock;
 
   @override
   State<ActiveScreen> createState() => _ActiveScreenState();
 }
 
-class _ActiveScreenState extends State<ActiveScreen> {
+class _ActiveScreenState extends State<ActiveScreen>
+    with WidgetsBindingObserver {
   Timer? _timer;
+  final _autoPauseEngine = AutoPauseEngine();
+  final _sensorClock = Stopwatch();
+  StreamSubscription<AccelerationReading>? _accelerationSubscription;
+  late final bool _autoPauseEnabled;
+  bool _autoPaused = false;
+  bool _foreground = true;
+  bool _waitingForForeground = false;
+  bool _streamHasFix = false;
+  bool _motionStartRequested = false;
+  DateTime? _lastAutoGpsTimestamp;
+  DateTime? _lastAccelerationTimestamp;
+
+  Duration get _sensorNow =>
+      widget.autoPauseClock?.call() ?? _sensorClock.elapsed;
+  DateTime get _sensorWallNow =>
+      widget.sensorWallClock?.call() ?? DateTime.now();
 
   StreamSubscription<Position>? _positionSubscription;
 
@@ -84,14 +110,22 @@ class _ActiveScreenState extends State<ActiveScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _sensorClock.start();
 
     _locationService = widget.locationService ?? LocationService();
 
     _trackingService = widget.trackingService ?? WorkoutTrackingService();
-    _motionService = MotionService(source: widget.motionSource ?? AndroidMotionSource());
+    _motionService = MotionService(
+      source: widget.motionSource ?? AndroidMotionSource(),
+    );
 
-    final state = StrideScope.read(context);
+    final state = context.read<StrideState>();
 
+    _autoPauseEnabled = state.setupAutoPause;
     _voice = state.setupVoice;
 
     _vibrate = state.setupVibration;
@@ -130,14 +164,19 @@ class _ActiveScreenState extends State<ActiveScreen> {
         return;
       }
 
-      if (_trackingService.state != TrackingState.recording) {
+      if (_trackingService.state != TrackingState.recording && !_autoPaused) {
         return;
       }
+
+      _evaluateAutoPause();
 
       // Refresh elapsed time and metrics.
       setState(() {});
 
-      _evaluateCoaching();
+      if (_trackingService.state == TrackingState.recording) {
+        _maybeStartMotion();
+        _evaluateCoaching();
+      }
     });
 
     _beginGpsTracking();
@@ -152,8 +191,44 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
   int? get _avgPaceSecPerKm => _trackingService.averagePace;
 
+  // Android location foreground services must begin in the foreground.
+  // If the screen is locked during permission or initial fix acquisition,
+  // wait for the app to be visible and obtain a fresh initial fix again.
+  bool _deferGpsStartIfNeeded() {
+    if (!_locationService.requiresForegroundStart || _foreground) {
+      return false;
+    }
+    _waitingForForeground = true;
+    setState(() {
+      _gpsMessage = 'Return to app to start GPS';
+    });
+    return true;
+  }
+
+  void _maybeStartMotion() {
+    if (_sessionEnded ||
+        _motionStartRequested ||
+        _trackingService.state != TrackingState.recording) {
+      return;
+    }
+    // On Android, wait for the location foreground service to deliver a
+    // position before opening the Physical Activity permission dialog.
+    if (_locationService.requiresForegroundStart &&
+        (!_foreground || !_streamHasFix)) {
+      return;
+    }
+    _motionStartRequested = true;
+    unawaited(_motionService.start());
+  }
+
   // GPS setup and location tracking
   Future<void> _beginGpsTracking() async {
+    if (!mounted ||
+        _sessionEnded ||
+        _trackingService.state != TrackingState.acquiringGps) {
+      return;
+    }
+    if (_deferGpsStartIfNeeded()) return;
     try {
       final serviceEnabled = await _locationService.ensureServiceEnabled();
 
@@ -173,6 +248,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
       if (!mounted || _sessionEnded) return;
 
+      if (_deferGpsStartIfNeeded()) return;
       if (permission == LocationPermission.denied) {
         permission = await _locationService.requestPermission();
       }
@@ -192,10 +268,13 @@ class _ActiveScreenState extends State<ActiveScreen> {
         return;
       }
 
+      if (_deferGpsStartIfNeeded()) return;
+
       // Obtain an accurate initial GPS fix.
       final initialFix = await _locationService.getInitialFix();
 
       if (!mounted || _sessionEnded) return;
+      if (_deferGpsStartIfNeeded()) return;
 
       if (initialFix == null) {
         setState(() {
@@ -217,16 +296,16 @@ class _ActiveScreenState extends State<ActiveScreen> {
         _gpsMessage = 'GPS ready';
       });
 
-      unawaited(_motionService.start());
-
-      await _positionSubscription?.cancel();
-
-      if (!mounted || _sessionEnded) return;
-
+      // Subscribe without another async gap after checking app visibility.
+      // Only this subscription owns the Android foreground service.
       _positionSubscription = _locationService.startPositionStream().listen(
         (position) {
           if (!mounted || _sessionEnded) return;
 
+          if (_autoPaused) {
+            _observeAutoPauseGps(position);
+            return;
+          }
           if (_trackingService.state != TrackingState.recording) {
             return;
           }
@@ -242,7 +321,12 @@ class _ActiveScreenState extends State<ActiveScreen> {
             };
           });
 
-          if (_trackingService.quality != TrackingQuality.good) {
+          if (_trackingService.quality == TrackingQuality.good) {
+            _streamHasFix = true;
+            _maybeStartMotion();
+            _observeAutoPauseGps(position);
+          } else {
+            _autoPauseEngine.invalidateGps();
             _suspendCoaching();
           }
         },
@@ -251,6 +335,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
           if (!mounted || _sessionEnded) return;
 
           setState(() {
+            _autoPauseEngine.invalidateGps();
             _trackingService.markSignalLost();
 
             _gpsMessage = 'GPS stream interrupted';
@@ -263,6 +348,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
           if (!mounted || _sessionEnded) return;
 
           setState(() {
+            _autoPauseEngine.invalidateGps();
             _trackingService.markSignalLost();
 
             _gpsMessage = 'GPS stream closed';
@@ -271,9 +357,14 @@ class _ActiveScreenState extends State<ActiveScreen> {
           _suspendCoaching();
         },
       );
+      _startAcceleration();
+      _maybeStartMotion();
     } catch (_) {
       if (!mounted || _sessionEnded) return;
 
+      _cancelPositionStream();
+      _stopAcceleration();
+      unawaited(_motionService.close());
       setState(() {
         _gpsMessage = 'GPS unavailable';
 
@@ -281,6 +372,132 @@ class _ActiveScreenState extends State<ActiveScreen> {
       });
 
       _suspendCoaching();
+    }
+  }
+
+  bool get _canObserveMotion =>
+      _autoPauseEnabled &&
+      _foreground &&
+      !_sessionEnded &&
+      !_sheetOpen &&
+      (_autoPaused || _trackingService.state == TrackingState.recording);
+
+  bool _freshTimestamp(DateTime stamp, Duration maximumAge) {
+    final age = _sensorWallNow.difference(stamp);
+    return age >= const Duration(milliseconds: -500) && age <= maximumAge;
+  }
+
+  void _observeAutoPauseGps(Position position) {
+    if (!_canObserveMotion) return;
+    final previous = _lastAutoGpsTimestamp;
+    if (!_freshTimestamp(position.timestamp, AutoPauseEngine.gpsMaxAge) ||
+        (previous != null && !position.timestamp.isAfter(previous)) ||
+        !position.latitude.isFinite ||
+        position.latitude.abs() > 90 ||
+        !position.longitude.isFinite ||
+        position.longitude.abs() > 180) {
+      _autoPauseEngine.invalidateGps();
+      return;
+    }
+    _lastAutoGpsTimestamp = position.timestamp;
+    final age = _sensorWallNow.difference(position.timestamp);
+    _autoPauseEngine.addGps(
+      now: _sensorNow - (age.isNegative ? Duration.zero : age),
+      speedMps: position.speed,
+      speedAccuracyMps: position.speedAccuracy,
+      horizontalAccuracyMeters: position.accuracy,
+    );
+  }
+
+  void _startAcceleration() {
+    if (!_autoPauseEnabled || _sessionEnded) return;
+    try {
+      final source = widget.accelerationSource ?? AndroidAccelerationSource();
+      _accelerationSubscription = source.readings.listen(
+        (sample) {
+          if (!_canObserveMotion) return;
+          final previous = _lastAccelerationTimestamp;
+          if (!_freshTimestamp(sample.timestamp, const Duration(seconds: 1)) ||
+              (previous != null && !sample.timestamp.isAfter(previous))) {
+            _autoPauseEngine.invalidateAcceleration();
+            return;
+          }
+          _lastAccelerationTimestamp = sample.timestamp;
+          _autoPauseEngine.addAcceleration(_sensorNow, sample.magnitude);
+        },
+        onError: (Object error) => _autoPauseEngine.invalidateAcceleration(),
+        onDone: _autoPauseEngine.invalidateAcceleration,
+        cancelOnError: true,
+      );
+    } catch (_) {
+      _autoPauseEngine.invalidateAcceleration();
+    }
+  }
+
+  void _resetAutoPauseEvidence() {
+    _autoPauseEngine.reset();
+    _lastAutoGpsTimestamp = null;
+    _lastAccelerationTimestamp = null;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _resetAutoPauseEvidence();
+    // Keep an already-started GPS stream and active timer running. Automatic
+    // pause/resume remains foreground-only because accelerometer delivery is
+    // not guaranteed when Android suspends the activity.
+    if (!_foreground || !mounted || _sessionEnded) return;
+    if (_waitingForForeground) {
+      _waitingForForeground = false;
+      unawaited(_beginGpsTracking());
+    } else {
+      _maybeStartMotion();
+    }
+  }
+
+  void _evaluateAutoPause() {
+    if (!_canObserveMotion) return;
+    final recording = _trackingService.state == TrackingState.recording;
+    if (recording && _trackingService.quality != TrackingQuality.good) {
+      _autoPauseEngine.invalidateGps();
+    }
+    final decision = _autoPauseEngine.evaluate(
+      now: _sensorNow,
+      enabled: _autoPauseEnabled,
+      recording: recording,
+      autoPaused: _autoPaused,
+      manualPaused: _sheetOpen,
+      observedSteps: _motionService.observedSteps,
+    );
+    if (decision == AutoPauseDecision.pause) {
+      _trackingService.pause();
+      _motionService.pause();
+      _stopCoaching();
+      _autoPaused = true;
+      _coachToast = null;
+      _resetAutoPauseEvidence();
+      if (_vibrate) {
+        unawaited(HapticFeedback.lightImpact());
+      }
+    } else if (decision == AutoPauseDecision.resume) {
+      _autoPaused = false;
+      _trackingService.resume();
+      _motionService.resume();
+      _gpsMessage = 'Acquiring GPS';
+      _resetAutoPauseEvidence();
+      if (_vibrate) {
+        unawaited(HapticFeedback.lightImpact());
+      }
+    }
+  }
+
+  void _stopAcceleration() {
+    _resetAutoPauseEvidence();
+    final subscription = _accelerationSubscription;
+    _accelerationSubscription = null;
+    if (subscription != null) {
+      unawaited(subscription.cancel().catchError((Object error) {}));
     }
   }
 
@@ -368,8 +585,8 @@ class _ActiveScreenState extends State<ActiveScreen> {
         ? _progressMessage()
         : cue.message;
 
-    // Haptics work independently of voice.
-    if (_vibrate) {
+    // Haptics work independently of voice, but only while visible.
+    if (_vibrate && _foreground) {
       switch (cue.kind) {
         case CoachingCueKind.phase:
         case CoachingCueKind.targetReached:
@@ -526,6 +743,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
   // GPS status helpers
   String get _displayGpsMessage {
+    if (_autoPaused) return 'Auto-paused';
     if (_trackingService.state == TrackingState.recording) {
       if (_trackingService.quality == TrackingQuality.poor) {
         return 'GPS signal weak';
@@ -614,10 +832,13 @@ class _ActiveScreenState extends State<ActiveScreen> {
       return;
     }
 
-    if (_trackingService.state != TrackingState.recording) {
+    if (_trackingService.state != TrackingState.recording && !_autoPaused) {
       return;
     }
 
+    // Taking ownership of an automatic pause disables auto-resume in the sheet.
+    _autoPaused = false;
+    _resetAutoPauseEvidence();
     _trackingService.pause();
     _motionService.pause();
 
@@ -650,7 +871,8 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
           child: SafeArea(
             top: false,
-            child: Column(
+            child: SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
@@ -691,7 +913,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
                 const SizedBox(height: 10),
 
                 const Text(
-                  'Elapsed time',
+                  'Active time',
                   style: TextStyle(fontSize: 12, color: AppColors.slate400),
                 ),
 
@@ -766,6 +988,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
                   ),
                 ),
               ],
+              ),
             ),
           ),
         );
@@ -777,12 +1000,22 @@ class _ActiveScreenState extends State<ActiveScreen> {
     if (mounted && !_sessionEnded) {
       _trackingService.resume();
       _motionService.resume();
+      _resetAutoPauseEvidence();
 
       setState(() {
         _sheetOpen = false;
 
         _gpsMessage = 'Acquiring GPS';
       });
+    }
+  }
+
+  // Cancel exactly once, including when navigation disposes this screen.
+  void _cancelPositionStream() {
+    final subscription = _positionSubscription;
+    _positionSubscription = null;
+    if (subscription != null) {
+      unawaited(subscription.cancel().catchError((Object error) {}));
     }
   }
 
@@ -803,6 +1036,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
     _sessionEnded = true;
 
+    _stopAcceleration();
     unawaited(_motionService.close());
     _stopCoaching();
 
@@ -810,7 +1044,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
     _toastTimer?.cancel();
 
-    _positionSubscription?.cancel();
+    _cancelPositionStream();
 
     _trackingService.finish();
 
@@ -818,29 +1052,20 @@ class _ActiveScreenState extends State<ActiveScreen> {
       HapticFeedback.mediumImpact();
     }
 
-    final state = StrideScope.read(context);
-
-    // Preserve the original physical target
-    // even if the display unit has changed.
-    var savedTargetValue = _targetValue;
-
-    if (_targetType == TargetType.distance &&
-        _targetUnit != state.settings.distanceUnit) {
-      savedTargetValue = _targetUnit == DistanceUnit.kilometres
-          ? _targetValue / 1.609344
-          : _targetValue * 1.609344;
-    }
+    final state = context.read<StrideState>();
 
     state.finishActiveSession(
       elapsedSeconds: _trackingService.elapsedActiveSeconds,
       distanceKm: _trackingService.distanceMeters / 1000,
       activity: _activity,
       activeDurationSeconds: _trackingService.elapsedActiveSeconds,
+      totalElapsedSeconds: _trackingService.elapsedTotalSeconds,
       routeSegments: _trackingService.routeSegments,
       trackingQuality: _trackingService.quality.name,
       splits: _trackingService.generateSplits(),
       targetType: _targetType,
-      targetValue: savedTargetValue,
+      targetValue: _targetValue,
+      targetDistanceUnit: _targetUnit,
       plannedFastPaceSecPerKm: _plannedWorkout?.fastPaceSecPerKm,
       observedSteps: _motionService.observedSteps,
     );
@@ -854,6 +1079,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
     _sessionEnded = true;
 
+    _stopAcceleration();
     unawaited(_motionService.close());
     _stopCoaching();
 
@@ -861,7 +1087,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
     _toastTimer?.cancel();
 
-    _positionSubscription?.cancel();
+    _cancelPositionStream();
 
     _trackingService.discard();
 
@@ -871,8 +1097,11 @@ class _ActiveScreenState extends State<ActiveScreen> {
   // Cleanup resources
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _sensorClock.stop();
     _sessionEnded = true;
 
+    _stopAcceleration();
     unawaited(_motionService.close());
     _stopCoaching();
 
@@ -880,7 +1109,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
     _toastTimer?.cancel();
 
-    _positionSubscription?.cancel();
+    _cancelPositionStream();
 
     _locationService.stop();
 
@@ -893,10 +1122,13 @@ class _ActiveScreenState extends State<ActiveScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final state = StrideScope.of(context);
+    final state = context.watch<StrideState>();
 
     final steps = _motionService.observedSteps;
-    final cadence = MotionMetrics.averageCadence(steps: steps, activeSeconds: _elapsedSeconds);
+    final cadence = MotionMetrics.averageCadence(
+      steps: steps,
+      activeSeconds: _elapsedSeconds,
+    );
     final calories = MotionMetrics.estimateCalories(
       met: _activity.met,
       weightKg: state.profile.weightKg.toDouble(),
@@ -927,141 +1159,25 @@ class _ActiveScreenState extends State<ActiveScreen> {
               '${state.formatPace(phaseTargetPace, colon: true)} '
               '${state.settings.distanceUnit.paceLabel}';
 
-    return Scaffold(
-      backgroundColor: AppColors.navy,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Progress indicator
-            SizedBox(
-              height: 4,
-              child: LinearProgressIndicator(
-                value: progress,
-                backgroundColor: AppColors.navyMid,
-                valueColor: const AlwaysStoppedAnimation(AppColors.primary),
-              ),
-            ),
-
-            // Responsive target and GPS status.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      '$pct% OF TARGET',
-                      softWrap: true,
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.0,
-                        color: AppColors.slate400,
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(width: 12),
-
-                  Expanded(
-                    flex: 3,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            _displayGpsMessage,
-                            textAlign: TextAlign.right,
-                            softWrap: true,
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.0,
-                              color: AppColors.slate400,
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(width: 6),
-
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: _gpsStatusColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Actual recorded GPS route.
-            Stack(
-              children: [
-                RecordedRoute(
-                  height: 185,
-                  borderRadius: 0,
-                  segments: _trackingService.routeSegments,
-                  live: true,
-                ),
-
-                if (_coachToast != null)
-                  Positioned(
-                    top: 12,
-                    left: 12,
-                    right: 12,
-                    child: Align(
-                      alignment: Alignment.topRight,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.navy.withValues(alpha: 0.88),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.volume_up_rounded,
-                              size: 13,
-                              color: AppColors.primaryLight,
-                            ),
-
-                            const SizedBox(width: 5),
-
-                            Flexible(
-                              child: Text(
-                                _coachToast!,
-                                softWrap: true,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-
-            // Live workout metrics and controls
-            Expanded(
-              child: Padding(
+    return PopScope<void>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && mounted && !_sessionEnded && !_sheetOpen) {
+          unawaited(_openPauseSheet());
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.navy,
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxHeight < 700 ||
+                  constraints.maxWidth < 360 ||
+                  MediaQuery.textScalerOf(context).scale(1) > 1.2;
+              final metrics = Padding(
                 padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
                 child: Column(
+                  mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
                   children: [
                     // Current training phase
                     Container(
@@ -1091,7 +1207,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
                           Expanded(
                             flex: 2,
                             child: Text(
-                              interval.$1,
+                              _autoPaused ? 'AUTO-PAUSED' : interval.$1,
                               softWrap: true,
                               style: TextStyle(
                                 fontSize: 12,
@@ -1120,11 +1236,11 @@ class _ActiveScreenState extends State<ActiveScreen> {
                       ),
                     ),
 
-                    const Spacer(),
+                    if (compact) const SizedBox(height: 16) else const Spacer(),
 
                     // Workout duration
                     const Text(
-                      'ELAPSED TIME',
+                      'ACTIVE TIME',
                       style: TextStyle(
                         color: AppColors.slate500,
                         fontSize: 10,
@@ -1133,7 +1249,9 @@ class _ActiveScreenState extends State<ActiveScreen> {
                       ),
                     ),
 
-                    Text(
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
                       StrideState.formatDuration(_elapsedSeconds),
                       style: const TextStyle(
                         color: Colors.white,
@@ -1141,6 +1259,7 @@ class _ActiveScreenState extends State<ActiveScreen> {
                         fontWeight: FontWeight.w800,
                         letterSpacing: -2.5,
                         height: 1.1,
+                      ),
                       ),
                     ),
 
@@ -1175,19 +1294,32 @@ class _ActiveScreenState extends State<ActiveScreen> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        _LiveMetric(value: steps?.toString() ?? '--', label: 'Observed steps'),
+                        _LiveMetric(
+                          value: steps?.toString() ?? '--',
+                          label: 'Observed steps',
+                        ),
                         const _MetricDivider(),
-                        _LiveMetric(value: cadence?.toString() ?? '--', label: 'Avg spm (est.)'),
+                        _LiveMetric(
+                          value: cadence?.toString() ?? '--',
+                          label: 'Avg spm (est.)',
+                        ),
                         const _MetricDivider(),
-                        _LiveMetric(value: calories == null ? '--' : '~$calories', label: 'Est. kcal'),
+                        _LiveMetric(
+                          value: calories == null ? '--' : '~$calories',
+                          label: 'Est. kcal',
+                        ),
                       ],
                     ),
                     if (_motionService.unavailable)
-                      const Text('Step sensor unavailable; recorded steps may be incomplete.',
+                      const Text(
+                        'Step sensor unavailable; recorded steps may be incomplete.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 10, color: AppColors.slate400),
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: AppColors.slate400,
+                        ),
                       ),
-                    const Spacer(),
+                    if (compact) const SizedBox(height: 16) else const Spacer(),
 
                     // Workout controls
                     Row(
@@ -1231,21 +1363,26 @@ class _ActiveScreenState extends State<ActiveScreen> {
                                 ),
                               ],
                             ),
-                            child: const Column(
+                            child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Icon(
-                                  Icons.pause_rounded,
+                                  _autoPaused
+                                      ? Icons.more_horiz_rounded
+                                      : Icons.pause_rounded,
                                   size: 32,
                                   color: AppColors.navy,
                                 ),
 
-                                Text(
-                                  'Pause',
-                                  style: TextStyle(
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                  _autoPaused ? 'Options' : 'Pause',
+                                  style: const TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.navy,
+                                  ),
                                   ),
                                 ),
                               ],
@@ -1268,9 +1405,141 @@ class _ActiveScreenState extends State<ActiveScreen> {
                     ),
                   ],
                 ),
-              ),
-            ),
-          ],
+              );
+              final content = Column(
+                mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+                children: [
+                  // Progress indicator
+                  SizedBox(
+                    height: 4,
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      backgroundColor: AppColors.navyMid,
+                      valueColor: const AlwaysStoppedAnimation(AppColors.primary),
+                    ),
+                  ),
+
+                  // Responsive target and GPS status.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            '$pct% OF TARGET',
+                            softWrap: true,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.0,
+                              color: AppColors.slate400,
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(width: 12),
+
+                        Expanded(
+                          flex: 3,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  _displayGpsMessage,
+                                  textAlign: TextAlign.right,
+                                  softWrap: true,
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.0,
+                                    color: AppColors.slate400,
+                                  ),
+                                ),
+                              ),
+
+                              const SizedBox(width: 6),
+
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: _gpsStatusColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Actual recorded GPS route.
+                  Stack(
+                    children: [
+                      RecordedRoute(
+                        height: 185,
+                        borderRadius: 0,
+                        segments: _trackingService.routeSegments,
+                        live: true,
+                      ),
+
+                      if (_coachToast != null)
+                        Positioned(
+                          top: 12,
+                          left: 12,
+                          right: 12,
+                          child: Align(
+                            alignment: Alignment.topRight,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.navy.withValues(alpha: 0.88),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.volume_up_rounded,
+                                    size: 13,
+                                    color: AppColors.primaryLight,
+                                  ),
+
+                                  const SizedBox(width: 5),
+
+                                  Flexible(
+                                    child: Text(
+                                      _coachToast!,
+                                      softWrap: true,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+
+                  if (compact) metrics else Expanded(child: metrics),
+                ],
+              );
+              return compact ? SingleChildScrollView(child: content) : content;
+            },
+          ),
         ),
       ),
     );

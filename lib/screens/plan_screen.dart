@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
@@ -17,7 +18,7 @@ class PlanScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = StrideScope.of(context);
+    final state = context.watch<StrideState>();
     final sessions = state.weekSessions;
     final doneCount = sessions
         .where((s) => s.status == PlanSessionStatus.done)
@@ -426,9 +427,7 @@ class PlanScreen extends StatelessWidget {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  s.reminderEnabled
-                                      ? 'Reminder preference muted (no notification scheduled)'
-                                      : 'Reminder preference enabled (no notification scheduled)',
+                                  s.reminderEnabled ? 'Reminder muted' : 'Reminder enabled — check notification status in Settings',
                                 ),
                                 duration: const Duration(seconds: 2),
                               ),

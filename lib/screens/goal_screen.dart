@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
@@ -27,7 +28,7 @@ class _ChooseGoalScreenState extends State<ChooseGoalScreen> {
   @override
   void initState() {
     super.initState();
-    _selected = StrideScope.read(context).profile.goal;
+    _selected = context.read<StrideState>().profile.goal;
   }
 
   IconData _iconForGoal(TrainingGoal goal) {
@@ -217,7 +218,7 @@ class _ChooseGoalScreenState extends State<ChooseGoalScreen> {
               const SizedBox(height: 24),
               StrideButton(
                 onPressed: () {
-                  StrideScope.read(context).setGoal(_selected);
+                  context.read<StrideState>().setGoal(_selected);
                   widget.onConfirm();
                 },
                 child: const Text('Confirm Goal'),

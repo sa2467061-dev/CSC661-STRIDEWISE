@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../algorithms/workout_analytics.dart';
 import '../models/stride_models.dart';
@@ -109,7 +110,7 @@ class ProgressScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = StrideScope.of(context);
+    final state = context.watch<StrideState>();
     final isProgressTab = state.progressSubTab == 0;
     final analytics = state.analytics;
     final sessions = analytics.forRange(state.progressRange);

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
@@ -18,7 +19,7 @@ class SummaryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = StrideScope.of(context);
+    final state = context.watch<StrideState>();
     final session = state.selectedSummarySession;
 
     if (session == null) {
@@ -50,7 +51,9 @@ class SummaryScreen extends StatelessWidget {
         'Distance',
         state.formatDistanceWithUnit(session.distanceKm, decimals: 2),
       ),
-      ('Duration', StrideState.formatDuration(session.durationSeconds)),
+      ('Active time', StrideState.formatDuration(
+        session.activeDurationSeconds ?? session.durationSeconds,
+      )),
       ('Avg pace', state.formatPace(session.avgPaceSecPerKm)),
       (
         'Target',
@@ -60,7 +63,13 @@ class SummaryScreen extends StatelessWidget {
       ),
       ('Tracking', session.trackingQuality),
       ('Observed steps', session.stepDataAvailable ? '${session.steps}' : '--'),
-      ('Avg spm (est.)', session.stepDataAvailable && (session.activeDurationSeconds ?? session.durationSeconds) > 0 ? '${session.cadenceSpm}' : '--'),
+      (
+        'Avg spm (est.)',
+        session.stepDataAvailable &&
+                (session.activeDurationSeconds ?? session.durationSeconds) > 0
+            ? '${session.cadenceSpm}'
+            : '--',
+      ),
       ('Est. kcal', session.estimatedCalories ? '~${session.calories}' : '--'),
     ];
 
@@ -191,6 +200,13 @@ class SummaryScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
+              if ((session.totalElapsedSeconds ?? 0) >
+                  (session.activeDurationSeconds ?? session.durationSeconds))
+                Text(
+                  'Total elapsed (including pauses): '
+                  '${StrideState.formatDuration(session.totalElapsedSeconds!)}',
+                  style: const TextStyle(fontSize: 11, color: AppColors.slate500),
+                ),
               const Text(
                 'Steps may omit delayed sensor readings. Cadence uses observed steps over active time; calories are a fixed-MET estimate.',
                 style: TextStyle(fontSize: 11, color: AppColors.slate500),

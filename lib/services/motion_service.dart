@@ -22,7 +22,8 @@ class AndroidMotionSource implements MotionSource {
   }
 
   @override
-  Stream<int> get counts => Pedometer.stepCountStream.map((event) => event.steps);
+  Stream<int> get counts =>
+      Pedometer.stepCountStream.map((event) => event.steps);
 }
 
 /// One instance per workout. GPS remains independent of motion permission.

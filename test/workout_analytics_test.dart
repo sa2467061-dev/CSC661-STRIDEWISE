@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:stridewise/screens/progress_screen.dart';
 import 'package:stridewise/algorithms/workout_analytics.dart';
 import 'package:stridewise/models/stride_models.dart';
@@ -165,8 +166,8 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: StrideScope(
-          state: state,
+        home: ChangeNotifierProvider<StrideState>.value(
+          value: state,
           child: Scaffold(body: ProgressScreen(onOpenSummary: (_) {})),
         ),
       ),
@@ -195,8 +196,8 @@ void main() {
     addTearDown(state.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: StrideScope(
-          state: state,
+        home: ChangeNotifierProvider<StrideState>.value(
+          value: state,
           child: Scaffold(body: ProgressScreen(onOpenSummary: (_) {})),
         ),
       ),

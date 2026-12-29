@@ -113,6 +113,35 @@ void main() {
     expect(tracking.elapsedActiveSeconds, 15);
   });
 
+  test('total elapsed clock includes pauses but excludes GPS acquisition', () {
+    final active = ManualStopwatch();
+    final total = ManualStopwatch();
+    final service = WorkoutTrackingService(
+      stopwatch: active,
+      totalStopwatch: total,
+    );
+    service.start();
+    total.advance(const Duration(seconds: 20));
+    expect(service.elapsedTotalSeconds, 0);
+    service.recordingStarted();
+    active.advance(const Duration(seconds: 10));
+    total.advance(const Duration(seconds: 10));
+    service.pause();
+    active.advance(const Duration(seconds: 30));
+    total.advance(const Duration(seconds: 30));
+    expect(service.elapsedActiveSeconds, 10);
+    expect(service.elapsedTotalSeconds, 40);
+    service.resume();
+    active.advance(const Duration(seconds: 5));
+    total.advance(const Duration(seconds: 5));
+    service.finish();
+    total.advance(const Duration(seconds: 10));
+    expect(service.elapsedActiveSeconds, 15);
+    expect(service.elapsedTotalSeconds, 45);
+    service.discard();
+    expect(service.elapsedTotalSeconds, 0);
+  });
+
   test('movement during pause is not counted', () {
     tracking.addGpsSample(sample(latitude: 3.0, seconds: 0));
 

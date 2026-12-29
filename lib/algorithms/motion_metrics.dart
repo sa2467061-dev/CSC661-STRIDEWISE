@@ -34,7 +34,10 @@ class MotionMetrics {
   const MotionMetrics._();
 
   /// Observed steps per minute of active workout time, not instantaneous cadence.
-  static int? averageCadence({required int? steps, required int activeSeconds}) {
+  static int? averageCadence({
+    required int? steps,
+    required int activeSeconds,
+  }) {
     if (steps == null || steps < 0 || activeSeconds <= 0) return null;
     return (steps * 60 / activeSeconds).round();
   }
@@ -47,8 +50,13 @@ class MotionMetrics {
     required int activeSeconds,
     required double distanceKm,
   }) {
-    if (!met.isFinite || met <= 0 || !weightKg.isFinite || weightKg <= 0 ||
-        activeSeconds <= 0 || !distanceKm.isFinite || distanceKm <= 0) {
+    if (!met.isFinite ||
+        met <= 0 ||
+        !weightKg.isFinite ||
+        weightKg <= 0 ||
+        activeSeconds <= 0 ||
+        !distanceKm.isFinite ||
+        distanceKm <= 0) {
       return null;
     }
     final kcal = met * 3.5 * weightKg / 200 * (activeSeconds / 60);

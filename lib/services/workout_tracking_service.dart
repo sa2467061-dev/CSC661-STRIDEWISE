@@ -24,9 +24,13 @@ class _DistanceSample {
 }
 
 class WorkoutTrackingService {
-  WorkoutTrackingService({GpsFilter? gpsFilter, Stopwatch? stopwatch})
-    : _gpsFilter = gpsFilter ?? GpsFilter(),
-      _stopwatch = stopwatch ?? Stopwatch();
+  WorkoutTrackingService({
+    GpsFilter? gpsFilter,
+    Stopwatch? stopwatch,
+    Stopwatch? totalStopwatch,
+  }) : _gpsFilter = gpsFilter ?? GpsFilter(),
+       _stopwatch = stopwatch ?? Stopwatch(),
+       _totalStopwatch = totalStopwatch ?? Stopwatch();
 
   static const int paceWindowSeconds = 15;
   static const int minimumPaceWindowSeconds = 5;
@@ -37,6 +41,7 @@ class WorkoutTrackingService {
 
   final GpsFilter _gpsFilter;
   final Stopwatch _stopwatch;
+  final Stopwatch _totalStopwatch;
 
   final List<List<GpsSample>> _routeSegments = [];
   final List<_DistanceSample> _paceSamples = [];
@@ -85,6 +90,13 @@ class WorkoutTrackingService {
 
   int get elapsedActiveSeconds => _stopwatch.elapsed.inSeconds;
 
+  /// Time since recording started, including manual and automatic pauses.
+  /// GPS acquisition time is excluded. Never report less than active time.
+  int get elapsedTotalSeconds {
+    final total = _totalStopwatch.elapsed.inSeconds;
+    return total < elapsedActiveSeconds ? elapsedActiveSeconds : total;
+  }
+
   double get _activeSeconds => _stopwatch.elapsedMicroseconds / 1000000.0;
 
   List<List<GpsSample>> get routeSegments {
@@ -104,6 +116,8 @@ class WorkoutTrackingService {
 
     _stopwatch.stop();
     _stopwatch.reset();
+    _totalStopwatch.stop();
+    _totalStopwatch.reset();
 
     _gpsFilter.reset();
 
@@ -137,6 +151,8 @@ class WorkoutTrackingService {
 
     _stopwatch.reset();
     _stopwatch.start();
+    _totalStopwatch.reset();
+    _totalStopwatch.start();
 
     _fixWaitStartedAt = _stopwatch.elapsed;
 
@@ -334,6 +350,7 @@ class WorkoutTrackingService {
 
   void error() {
     _stopwatch.stop();
+    _totalStopwatch.stop();
 
     _quality = TrackingQuality.poor;
     _hadQualityIssue = true;
@@ -367,6 +384,7 @@ class WorkoutTrackingService {
     }
 
     _stopwatch.stop();
+    _totalStopwatch.stop();
 
     _paceSamples.clear();
 
@@ -376,6 +394,8 @@ class WorkoutTrackingService {
   void discard() {
     _stopwatch.stop();
     _stopwatch.reset();
+    _totalStopwatch.stop();
+    _totalStopwatch.reset();
 
     _gpsFilter.reset();
 

@@ -1,17 +1,27 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import 'screens/goal_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/splash_screen.dart';
+import 'services/android_reminder_backend.dart';
+import 'services/reminder_scheduler.dart';
 import 'services/location_service.dart';
 import 'services/motion_service.dart';
+import 'services/workout_tracking_service.dart';
 import 'state/stride_state.dart';
 import 'theme/app_theme.dart';
 
 void main() {
-  runApp(const StrideWiseApp());
+  runApp(
+    StrideWiseApp(
+      reminderScheduler: ReminderScheduler(AndroidReminderBackend()),
+    ),
+  );
 }
 
 enum _EntryStage { splash, onboarding, profile, goal, shell }
@@ -23,6 +33,8 @@ class StrideWiseApp extends StatefulWidget {
     this.demoMode = false,
     this.locationService,
     this.motionSource,
+    this.trackingServiceFactory,
+    this.reminderScheduler,
   });
 
   final bool startInShell;
@@ -32,12 +44,15 @@ class StrideWiseApp extends StatefulWidget {
   // Normal application usage uses real GPS.
   final LocationService? locationService;
   final MotionSource? motionSource;
+  final WorkoutTrackingService Function()? trackingServiceFactory;
+  final ReminderScheduler? reminderScheduler;
 
   @override
   State<StrideWiseApp> createState() => _StrideWiseAppState();
 }
 
-class _StrideWiseAppState extends State<StrideWiseApp> {
+class _StrideWiseAppState extends State<StrideWiseApp>
+    with WidgetsBindingObserver {
   late final StrideState _state;
   late _EntryStage _stage;
   late final Future<void> _restore;
@@ -46,14 +61,34 @@ class _StrideWiseAppState extends State<StrideWiseApp> {
   void initState() {
     super.initState();
 
-    _state = StrideState(demoMode: widget.demoMode);
+    _state = StrideState(
+      demoMode: widget.demoMode,
+      reminderScheduler: widget.reminderScheduler,
+    );
 
-    _restore = _state.restoreAppState();
+    _restore = _restoreState();
+    WidgetsBinding.instance.addObserver(this);
     _stage = widget.startInShell && widget.demoMode
         ? _EntryStage.shell
         : _EntryStage.splash;
     if (widget.startInShell && !widget.demoMode) {
       _continueFromSplash();
+    }
+  }
+
+  Future<void> _restoreState() async {
+    await _state.restoreAppState();
+    if (mounted) unawaited(_state.refreshReminders());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(
+        _restore.then((_) async {
+          if (mounted) await _state.refreshReminders();
+        }),
+      );
     }
   }
 
@@ -69,14 +104,15 @@ class _StrideWiseAppState extends State<StrideWiseApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _state.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return StrideScope(
-      state: _state,
+    return ChangeNotifierProvider<StrideState>.value(
+      value: _state,
       child: MaterialApp(
         title: 'StrideWise',
         debugShowCheckedModeBanner: false,
@@ -113,6 +149,7 @@ class _StrideWiseAppState extends State<StrideWiseApp> {
               key: const ValueKey('shell'),
               locationService: widget.locationService,
               motionSource: widget.motionSource,
+              trackingServiceFactory: widget.trackingServiceFactory,
             ),
           },
         ),

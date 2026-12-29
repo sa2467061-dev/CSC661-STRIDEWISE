@@ -209,7 +209,7 @@ void main() {
       final state = createState();
       await state.restoreAppState();
       expect(state.onboardingCompleted, isFalse);
-      expect(state.profile.name, 'Alex Morgan');
+      expect(state.profile.name, isEmpty);
     },
   );
 
@@ -236,6 +236,20 @@ void main() {
       expect(restored.onboardingCompleted, isTrue);
     },
   );
+
+  test('neutral profile is separate from the explicit demo profile', () async {
+    final state = createState();
+    final demo = StrideState(demoMode: true);
+    addTearDown(demo.dispose);
+    expect(state.profile.name, isEmpty);
+    expect(state.profile.firstName, 'Runner');
+    expect(demo.profile.name, 'Alex Morgan');
+    state.updateProfile(name: 'Amin Runner');
+    await state.flushSessionHistory();
+    final restored = createState();
+    await restored.restoreAppState();
+    expect(restored.profile.name, 'Amin Runner');
+  });
 
   testWidgets('returning user bypasses onboarding after splash', (
     tester,

@@ -3,13 +3,17 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart' hide ActivityType;
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:stridewise/main.dart';
 import 'package:stridewise/models/stride_models.dart';
 import 'package:stridewise/services/location_service.dart';
 import 'package:stridewise/services/motion_service.dart';
+import 'package:stridewise/services/workout_tracking_service.dart';
 import 'package:stridewise/state/stride_state.dart';
+
+import 'workout_tracking_test.dart' show ManualStopwatch;
 
 /// Fake GPS provider for automated testing.
 /// Does not access actual device GPS.
@@ -22,6 +26,9 @@ class FakeLocationService extends LocationService {
   final bool enabled;
 
   final LocationPermission permission;
+
+  @override
+  bool get requiresForegroundStart => false;
 
   final StreamController<Position> _controller =
       StreamController<Position>.broadcast();
@@ -180,7 +187,7 @@ void main() {
 
     await _scrollAndTap(tester, find.text('Confirm Goal'));
 
-    expect(find.text('Hi, Alex'), findsOneWidget);
+    expect(find.text('Hi, Runner'), findsOneWidget);
 
     expect(find.text('STAMINA'), findsOneWidget);
   });
@@ -194,6 +201,7 @@ void main() {
 
     addTearDown(locationService.dispose);
     final motion = FakeMotionSource();
+    final clock = ManualStopwatch();
     addTearDown(motion.controller.close);
 
     await tester.pumpWidget(
@@ -202,6 +210,7 @@ void main() {
         demoMode: true,
         locationService: locationService,
         motionSource: motion,
+        trackingServiceFactory: () => WorkoutTrackingService(stopwatch: clock),
       ),
     );
 
@@ -228,7 +237,7 @@ void main() {
 
     await _advanceCountdown(tester);
 
-    expect(find.text('ELAPSED TIME'), findsOneWidget);
+    expect(find.text('ACTIVE TIME'), findsOneWidget);
 
     expect(find.text('Pause'), findsOneWidget);
 
@@ -242,6 +251,10 @@ void main() {
     // A manual workout should not
     // automatically contain fast intervals.
     expect(find.text('STEADY'), findsOneWidget);
+
+    // Advance active workout time independently
+    // of Flutter's simulated frame timing.
+    clock.advance(const Duration(seconds: 10));
 
     // Simulate approximately 33 metres
     // of actual GPS movement.
@@ -288,7 +301,7 @@ void main() {
     // transferred to the session model.
     final summaryContext = tester.element(find.text('SESSION COMPLETE'));
 
-    final state = StrideScope.read(summaryContext);
+    final state = summaryContext.read<StrideState>();
 
     final session = state.selectedSummarySession;
 
@@ -299,7 +312,10 @@ void main() {
     expect(session.routeSegments, isNotEmpty);
     expect(session.stepDataAvailable, isTrue);
     expect(session.steps, 12);
+    expect(session.activeDurationSeconds, 10);
+    expect(session.cadenceSpm, 72);
     expect(session.estimatedCalories, isTrue);
+    expect(session.calories, greaterThan(0));
 
     // The recorded session was manual,
     // so there should be no interval target.
@@ -368,7 +384,7 @@ void main() {
 
     final homeContext = tester.element(find.text('Hi, Alex'));
 
-    final state = StrideScope.read(homeContext);
+    final state = homeContext.read<StrideState>();
 
     // No real workout should have been saved.
     expect(state.sessions.where((session) => !session.isDemo).length, 0);
@@ -392,7 +408,7 @@ void main() {
     expect(find.text('Hi, Alex'), findsOneWidget);
 
     // Demo history uses its actual dates, not a seeded streak.
-    final demoState = StrideScope.read(tester.element(find.text('Hi, Alex')));
+    final demoState = tester.element(find.text('Hi, Alex')).read<StrideState>();
     expect(find.text('${demoState.streakDays} day streak'), findsOneWidget);
 
     // Plan tab.
@@ -446,7 +462,7 @@ void main() {
 
     final homeContext = tester.element(find.text('Hi, Alex'));
 
-    final state = StrideScope.read(homeContext);
+    final state = homeContext.read<StrideState>();
 
     // Verify the accepted plan is
     // an actual starter recommendation.

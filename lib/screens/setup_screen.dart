@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../models/stride_models.dart';
 import '../state/stride_state.dart';
@@ -19,7 +20,7 @@ class SetupScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = StrideScope.of(context);
+    final state = context.watch<StrideState>();
 
     final isTime = state.setupTargetType == TargetType.time;
 
@@ -376,18 +377,12 @@ class SetupScreen extends StatelessWidget {
 
                 const Divider(height: 1, color: AppColors.surfaceMuted),
 
-                // Auto-pause is not implemented yet.
-                Opacity(
-                  opacity: 0.55,
-                  child: IgnorePointer(
-                    child: _OptionRow(
-                      icon: Icons.pause_rounded,
-                      title: 'Auto-pause',
-                      subtitle: 'Not available yet',
-                      value: false,
-                      onToggle: state.toggleSetupAutoPause,
-                    ),
-                  ),
+                _OptionRow(
+                  icon: Icons.pause_rounded,
+                  title: 'Auto-pause',
+                  subtitle: 'GPS and motion detection',
+                  value: state.setupAutoPause,
+                  onToggle: state.toggleSetupAutoPause,
                 ),
               ],
             ),
@@ -410,8 +405,8 @@ class SetupScreen extends StatelessWidget {
 
                 Expanded(
                   child: Text(
-                    'GPS will be checked when '
-                    'your workout starts.',
+                    'Keep StrideWise open until GPS recording starts. '
+                    'Android can then continue an active workout with the screen locked.',
                     style: TextStyle(fontSize: 11.5, color: AppColors.slate500),
                   ),
                 ),

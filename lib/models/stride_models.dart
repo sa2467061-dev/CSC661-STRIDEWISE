@@ -201,6 +201,7 @@ class WorkoutSession {
     this.feedbackSubmitted = false,
     this.targetType,
     this.targetValue,
+    this.targetDistanceUnit,
     this.completionRatio,
     this.trainingGoal,
     this.estimatedCalories = false,
@@ -232,6 +233,9 @@ class WorkoutSession {
   final bool feedbackSubmitted;
   final TargetType? targetType;
   final double? targetValue;
+  /// New distance targets are canonical kilometres; null means unknown legacy
+  /// unit (or a time target, whose value is always minutes).
+  final DistanceUnit? targetDistanceUnit;
   final double? completionRatio;
   final TrainingGoal? trainingGoal;
   final bool estimatedCalories;
@@ -264,6 +268,7 @@ class WorkoutSession {
       feedbackSubmitted: feedbackSubmitted ?? this.feedbackSubmitted,
       targetType: targetType,
       targetValue: targetValue,
+      targetDistanceUnit: targetDistanceUnit,
       completionRatio: completionRatio,
       trainingGoal: trainingGoal,
       estimatedCalories: estimatedCalories,
@@ -447,6 +452,10 @@ class WorkoutSession {
       trackingQuality: json['trackingQuality'] as String? ?? 'unknown',
       targetType: targetType,
       targetValue: (json['targetValue'] as num?)?.toDouble(),
+      targetDistanceUnit: targetType == TargetType.distance
+          ? readLabel(DistanceUnit.values, (value) => value.name,
+              json['targetDistanceUnit'])
+          : null,
       completionRatio: (json['completionRatio'] as num?)?.toDouble(),
       trainingGoal: trainingGoal,
       estimatedCalories: json['estimatedCalories'] as bool? ?? false,
@@ -474,9 +483,10 @@ class WorkoutSession {
     'trackingQuality': trackingQuality,
     'targetType': targetType?.label,
     'targetValue': targetValue,
+    'targetDistanceUnit': targetDistanceUnit?.name,
     'completionRatio': completionRatio,
     'plannedFastPaceSecPerKm': plannedFastPaceSecPerKm,
-    'schemaVersion': 3,
+    'schemaVersion': 4,
     'shortDateLabel': shortDateLabel,
     'dayTimeLabel': dayTimeLabel,
     'routeVariant': routeVariant,

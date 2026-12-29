@@ -14,7 +14,8 @@ class FakeSource implements MotionSource {
   final Completer<bool>? permission;
   final controller = StreamController<int>.broadcast(sync: true);
   @override
-  Future<bool> requestAccess() async => permission == null ? granted : await permission!.future;
+  Future<bool> requestAccess() async =>
+      permission == null ? granted : await permission!.future;
   @override
   Stream<int> get counts => controller.stream;
 }
@@ -24,7 +25,9 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('first reading is a baseline, not lifetime steps', () {
-    final counter = SessionStepCounter()..resume()..addCount(20000);
+    final counter = SessionStepCounter()
+      ..resume()
+      ..addCount(20000);
     expect(counter.hasData, isTrue);
     expect(counter.steps, 0);
     counter.addCount(20014);
@@ -32,7 +35,10 @@ void main() {
   });
 
   test('paused increments and resume baseline are excluded', () {
-    final counter = SessionStepCounter()..resume()..addCount(100)..addCount(110);
+    final counter = SessionStepCounter()
+      ..resume()
+      ..addCount(100)
+      ..addCount(110);
     counter.pause();
     counter.addCount(150);
     counter.resume();
@@ -41,15 +47,25 @@ void main() {
     expect(counter.steps, 20);
   });
 
-  test('counter reset cannot subtract steps or count new lifetime baseline', () {
-    final counter = SessionStepCounter()..resume()..addCount(100)..addCount(110);
-    counter.addCount(2);
-    counter.addCount(7);
-    expect(counter.steps, 15);
-  });
+  test(
+    'counter reset cannot subtract steps or count new lifetime baseline',
+    () {
+      final counter = SessionStepCounter()
+        ..resume()
+        ..addCount(100)
+        ..addCount(110);
+      counter.addCount(2);
+      counter.addCount(7);
+      expect(counter.steps, 15);
+    },
+  );
 
   test('negative and duplicate counts are ignored', () {
-    final counter = SessionStepCounter()..resume()..addCount(10)..addCount(-1)..addCount(10);
+    final counter = SessionStepCounter()
+      ..resume()
+      ..addCount(10)
+      ..addCount(-1)
+      ..addCount(10);
     expect(counter.steps, 0);
     counter.addCount(15);
     expect(counter.steps, 5);
@@ -57,17 +73,44 @@ void main() {
 
   test('cadence uses observed steps and active duration', () {
     expect(MotionMetrics.averageCadence(steps: 600, activeSeconds: 300), 120);
-    expect(MotionMetrics.averageCadence(steps: null, activeSeconds: 300), isNull);
+    expect(
+      MotionMetrics.averageCadence(steps: null, activeSeconds: 300),
+      isNull,
+    );
     expect(MotionMetrics.averageCadence(steps: 10, activeSeconds: 0), isNull);
   });
 
   test('fixed MET calorie estimate uses actual duration and weight', () {
-    expect(MotionMetrics.estimateCalories(met: 7.8, weightKg: 72, activeSeconds: 1800, distanceKm: 4), 295);
+    expect(
+      MotionMetrics.estimateCalories(
+        met: 7.8,
+        weightKg: 72,
+        activeSeconds: 1800,
+        distanceKm: 4,
+      ),
+      295,
+    );
   });
 
   test('no movement or invalid inputs do not invent calories', () {
-    expect(MotionMetrics.estimateCalories(met: 7.8, weightKg: 72, activeSeconds: 1800, distanceKm: 0), isNull);
-    expect(MotionMetrics.estimateCalories(met: 7.8, weightKg: double.nan, activeSeconds: 1800, distanceKm: 4), isNull);
+    expect(
+      MotionMetrics.estimateCalories(
+        met: 7.8,
+        weightKg: 72,
+        activeSeconds: 1800,
+        distanceKm: 0,
+      ),
+      isNull,
+    );
+    expect(
+      MotionMetrics.estimateCalories(
+        met: 7.8,
+        weightKg: double.nan,
+        activeSeconds: 1800,
+        distanceKm: 4,
+      ),
+      isNull,
+    );
   });
 
   test('denied permission leaves GPS-independent motion unavailable', () async {
@@ -113,27 +156,34 @@ void main() {
     expect(source.controller.hasListener, isFalse);
   });
 
-  test('stream failure preserves observed steps without counting further events', () async {
-    final source = FakeSource();
-    final service = MotionService(source: source);
-    addTearDown(source.controller.close);
-    addTearDown(service.close);
-    await service.start();
-    source.controller.add(100);
-    source.controller.add(110);
-    source.controller.addError(StateError('sensor unavailable'));
-    expect(service.unavailable, isTrue);
-    expect(service.observedSteps, 10);
-    service.resume();
-    source.controller.add(150);
-    expect(service.observedSteps, 10);
-  });
+  test(
+    'stream failure preserves observed steps without counting further events',
+    () async {
+      final source = FakeSource();
+      final service = MotionService(source: source);
+      addTearDown(source.controller.close);
+      addTearDown(service.close);
+      await service.start();
+      source.controller.add(100);
+      source.controller.add(110);
+      source.controller.addError(StateError('sensor unavailable'));
+      expect(service.unavailable, isTrue);
+      expect(service.observedSteps, 10);
+      service.resume();
+      source.controller.add(150);
+      expect(service.observedSteps, 10);
+    },
+  );
 
   test('workout motion metrics survive feedback and persisted JSON', () async {
     final state = StrideState();
     addTearDown(state.dispose);
-    final session = state.finishActiveSession(elapsedSeconds: 600, distanceKm: 1.5,
-      activity: ActivityType.jog, observedSteps: 1200);
+    final session = state.finishActiveSession(
+      elapsedSeconds: 600,
+      distanceKm: 1.5,
+      activity: ActivityType.jog,
+      observedSteps: 1200,
+    );
     state.setSessionFeel(session.id, SessionFeel.justRight);
     await state.flushSessionHistory();
     final restored = StrideState();
@@ -146,7 +196,8 @@ void main() {
     expect(saved.estimatedCalories, isTrue);
     expect(saved.calories, 98);
     expect(saved.feel, SessionFeel.justRight);
-    final legacy = jsonDecode(jsonEncode(saved.toJson())) as Map<String,dynamic>;
+    final legacy =
+        jsonDecode(jsonEncode(saved.toJson())) as Map<String, dynamic>;
     legacy.remove('stepDataAvailable');
     expect(WorkoutSession.fromJson(legacy).stepDataAvailable, isFalse);
   });
